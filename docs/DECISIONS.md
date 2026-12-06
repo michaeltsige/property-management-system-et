@@ -878,3 +878,50 @@ every reply is the only machine-usable correlation id either version offers.
   portal OTP template fits in one segment in every language.
 - The mock provider is unchanged for development; `/health` and `/ready`
   report `smsProvider: 'sms-ethiopia'` when it is selected.
+
+## ADR-0041 — S3-compatible storage driver: one adapter, any object store
+
+Accepted 2026-12-06 (implements the S3 half of the storage ADR-0006
+deferred; the owner wants MinIO/R2 to be an env-only change, not a port).
+
+**Decision.** `STORAGE_DRIVER=s3` selects a real driver
+(`apps/api/src/storage/s3.ts`) that speaks the S3 REST API with AWS
+Signature V4 signing built on Node's own `crypto` — no AWS SDK on the
+dependency tree (megabytes of transitive weight for four requests:
+PUT/GET/HEAD/DELETE). One adapter covers every S3-compatible store the
+owner named: MinIO on the same VPS (`S3_ENDPOINT=http://minio:9000`),
+Cloudflare R2 (`https://<account>.r2.cloudflarestorage.com`) and AWS S3
+itself (endpoint empty). Path-style addressing everywhere (MinIO requires
+it; R2 and AWS accept it); region defaults to `auto`, which R2 and MinIO
+accept, while AWS needs the real region in `S3_REGION`. The bucket must
+already exist — the driver never creates one. Selection is explicit
+(`STORAGE_DRIVER=s3`), and a half-configured s3 environment fails fast
+with the missing variable names; the local-disk driver remains the
+default and is untouched.
+
+**Why hand-rolled SigV4.** The signing spec is published and stable; the
+calls this app makes are four; and the image stays slim. The same rule as
+ADR-0039/0040 — implement against a published contract, never invent
+one — just pointed at a standard instead of a vendor API.
+
+**What is deliberately NOT built.**
+- *Presigned public URLs.* Files are still never served from a public
+  path; reads stream through the same permission-checked `/api/v1`
+  endpoints as the local driver, so the object store is invisible to the
+  browser and a leaked bucket URL without a session is useless.
+- *Dual-driver reads / automatic migration.* Switching to s3 does not
+  move existing local files; the keys are identical, so a one-time copy
+  into the bucket root (`aws s3 sync` / `mc cp -r`) migrates them. One
+  active driver keeps the read path honest.
+- *Multipart upload.* The upload cap is 10 MB — a single PUT is well
+  within one request.
+
+**Consequences.**
+- A fixed 30 s timeout bounds PUT/GET/HEAD/DELETE; streaming reads run
+  un-timed because the client's pace (not a timer) is the honest limit —
+  the same 10 MB cap bounds the body.
+- 404 from the store maps to the same `NOT_FOUND` as the local driver;
+  a 403 on HEAD (the documented S3 answer for a missing key without
+  `s3:ListBucket`) reads as `exists() = false`, so a write-only key works.
+- Provider outages surface as `PROVIDER_ERROR` (never a fake 404), and
+  production config warnings now flag a half-set s3 environment at boot.

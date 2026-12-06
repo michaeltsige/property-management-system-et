@@ -181,13 +181,21 @@ docker compose -f deploy/docker-compose.prod.yml up -d
 
 `migrate` re-runs `prisma migrate deploy` on `up`, so new migrations apply
 automatically and idempotently. Uploads and the db volume are untouched by
-rebuilds; prune old images occasionally (`docker image prune -f`).
+rebuilds; prune old images occasionally (`docker image prune -f`). Or let
+GitHub Actions do this on every push to main — §8.
 
 ## File storage — how it works
 
-- Driver: local disk (`STORAGE_DRIVER=local`), root `/app/storage` in the api
-  container, bind-mounted to `./data/uploads` on the host — survives rebuilds,
-  backups are a plain `tar`.
+- Driver: `local` (default) or `s3` — the layout, checks and access rules
+  below are identical for both. local: root `/app/storage` in the api
+  container, bind-mounted to `./data/uploads` on the host — survives
+  rebuilds, backups are a plain `tar`.
+- s3 (ADR-0041): one driver for any S3-compatible store — MinIO on this VPS
+  (uncomment the commented service in the compose file, endpoint
+  `http://minio:9000`), Cloudflare R2, or AWS S3. Switching is env-only:
+  set `STORAGE_DRIVER=s3` + the `S3_*` vars and copy the existing
+  `data/uploads` tree into the bucket root once (keys are identical). With
+  MinIO, objects live under `./data/minio` instead — back *that* up.
 - Layout: `<organizationId>/<upload-date>/<uuid>.<extension>` — filenames are
   never taken from user input, keys are scoped per organization.
 - Accepted: PDF, JPEG, PNG, WebP only; the **bytes** are sniffed (magic
@@ -198,6 +206,6 @@ rebuilds; prune old images occasionally (`docker image prune -f`).
   notices), which the browser reaches through the same-origin web proxy —
   so a leaked URL is useless without a session, and every download is
   permission-checked.
-- Growth path: an S3-compatible driver (Cloudflare R2) is planned
-  (ADR-0006); switching later is a config change, call sites are already
-  abstracted. Until then, the tar backup above is the durability story.
+- Growth path: the S3-compatible driver is shipped (ADR-0041; R2/MinIO/AWS
+  via env only). Local disk with the tar backup above is the durability
+  story until you switch.

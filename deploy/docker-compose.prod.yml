@@ -150,5 +150,33 @@ services:
     restart: unless-stopped
     logging: *logging
 
+  # -------------------------------------------------------------------------
+  # OPTIONAL object storage — uncomment when STORAGE_DRIVER=s3 with MinIO on
+  # this VPS (ADR-0041). In deploy/.env set:
+  #   STORAGE_DRIVER=s3
+  #   S3_ENDPOINT=http://minio:9000   (service name, same compose network)
+  #   S3_BUCKET=pms-uploads           (create once: console on 127.0.0.1:9001,
+  #                                    or `mc mb local/pms-uploads`)
+  #   S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY = the MinIO root credentials below
+  # (or point the same vars at Cloudflare R2/AWS S3 and keep this block off.)
+  # With s3 active, the ../data/uploads bind mounts on api/worker are unused —
+  # harmless, but you may remove them; objects then live in ../data/minio.
+  # Prefer a dedicated access key over root creds for production (console →
+  # Access Keys), scoped to that one bucket.
+  # -------------------------------------------------------------------------
+  # minio:
+  #   image: minio/minio:latest
+  #   command: server /data --console-address ":9001"
+  #   environment:
+  #     MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID in deploy/.env}
+  #     MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY in deploy/.env}
+  #   volumes:
+  #     - ../data/minio:/data
+  #   ports:
+  #     - '127.0.0.1:9000:9000'   # S3 API  — api/worker reach it as minio:9000
+  #     - '127.0.0.1:9001:9001'   # console — loopback only, SSH-tunnel to use
+  #   restart: unless-stopped
+  #   logging: *logging
+
 volumes:
   pms-db-data:

@@ -1,10 +1,11 @@
 /**
  * File storage abstraction.
  *
- * Phase 1 ships the local-disk driver (a real implementation, not a stub); an
- * S3-compatible driver is added later without touching call sites. Uploads are
- * validated for type and size before they are written, filenames are never taken
- * from user input, and files are stored under an organization-scoped path.
+ * Two real drivers behind one contract: local disk (`STORAGE_DRIVER=local`,
+ * the default) and any S3-compatible object store (`STORAGE_DRIVER=s3` —
+ * MinIO, Cloudflare R2, AWS S3; see ./s3.ts and ADR-0041). Uploads are
+ * validated for type and size before they are written, filenames are never
+ * taken from user input, and files are stored under an organization-scoped path.
  */
 
 import { createHash, randomUUID } from 'node:crypto';
@@ -14,6 +15,11 @@ import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { ALLOWED_UPLOAD_MIME_TYPES, DEFAULT_MAX_UPLOAD_BYTES } from '@pms/shared';
+
+// Circular on purpose and harmless in ESM: index.ts uses S3StorageDriver only
+// inside getStorageDriver() (runtime), while s3.ts uses the shared helpers
+// exported below — neither module touches the other's bindings while loading.
+import { S3StorageDriver } from './s3.js';
 
 import { getConfig } from '../config.js';
 import { badRequest, notFound } from '../lib/errors.js';
@@ -88,10 +94,47 @@ export function assertUploadAllowed(
   }
 }
 
-/** Never trust a user-supplied filename: keep only a safe extension. */
 export function safeExtension(filename: string): string {
   const extension = path.extname(filename).toLowerCase();
   return /^\.[a-z0-9]{1,5}$/.test(extension) ? extension : '';
+}
+
+/**
+ * The storage key layout, shared by every driver: organization-scoped, dated,
+ * UUID-named, with only a whitelisted extension from the user. Identical keys
+ * across local disk and S3-compatible stores is what makes a later switch an
+ * env-only change (ADR-0041).
+ */
+export function buildStorageKey(params: {
+  organizationId: string;
+  filename: string;
+}): string {
+  return [
+    params.organizationId,
+    new Date().toISOString().slice(0, 10),
+    `${randomUUID()}${safeExtension(params.filename)}`,
+  ].join('/');
+}
+
+/**
+ * Shared upload gate: size + declared-MIME allowlist, then content sniffing.
+ * The bytes decide what is actually stored — an unidentifiable payload (a
+ * renamed .exe, a macro-carrying Office file, an empty body) is rejected
+ * outright — and the sniffed type overrides whatever the client declared.
+ */
+export async function prepareUploadBuffer(
+  params: { mimeType: string; data: Buffer | Readable; maxBytes?: number },
+  maxBytes: number,
+): Promise<{ buffer: Buffer; mimeType: string }> {
+  const buffer = Buffer.isBuffer(params.data) ? params.data : await streamToBuffer(params.data, maxBytes);
+  assertUploadAllowed(params.mimeType, buffer.byteLength, maxBytes);
+  const sniffed = sniffMimeType(buffer);
+  if (!sniffed) {
+    throw badRequest(
+      'Unsupported file content: uploads must be a PDF, JPEG, PNG or WebP file',
+    );
+  }
+  return { buffer, mimeType: sniffed };
 }
 
 export class LocalStorageDriver implements StorageDriver {
@@ -117,25 +160,9 @@ export class LocalStorageDriver implements StorageDriver {
     maxBytes?: number;
   }): Promise<StoredFile> {
     const maxBytes = params.maxBytes ?? getConfig().MAX_UPLOAD_BYTES;
-    const buffer = Buffer.isBuffer(params.data) ? params.data : await streamToBuffer(params.data, maxBytes);
-    assertUploadAllowed(params.mimeType, buffer.byteLength, maxBytes);
+    const { buffer, mimeType } = await prepareUploadBuffer(params, maxBytes);
 
-    // The declared type passed the allowlist; the bytes decide what is actually
-    // stored. An unidentifiable payload (a renamed .exe, a macro-carrying Office
-    // file, an empty body) is rejected outright.
-    const sniffed = sniffMimeType(buffer);
-    if (!sniffed) {
-      throw badRequest(
-        'Unsupported file content: uploads must be a PDF, JPEG, PNG or WebP file',
-      );
-    }
-    const mimeType = sniffed;
-
-    const key = path.join(
-      params.organizationId,
-      new Date().toISOString().slice(0, 10),
-      `${randomUUID()}${safeExtension(params.filename)}`,
-    );
+    const key = buildStorageKey(params);
     const absolute = this.resolveKey(key);
     await mkdir(path.dirname(absolute), { recursive: true });
     await writeFile(absolute, buffer);
@@ -185,21 +212,42 @@ export class LocalStorageDriver implements StorageDriver {
   }
 }
 
-/** S3-compatible driver placeholder; see docs/DECISIONS.md (ADR-0006). */
-export function createS3StorageDriver(): StorageDriver {
-  throw new Error(
-    'The S3-compatible storage driver is not implemented yet. Set STORAGE_DRIVER=local, ' +
-      'or implement it in apps/api/src/storage/s3.ts and record the decision in docs/DECISIONS.md.',
-  );
-}
-
+/**
+ * S3-compatible driver (MinIO / Cloudflare R2 / AWS S3), ADR-0041. Selected by
+ * `STORAGE_DRIVER=s3` plus the S3_* env vars; the local driver stays the
+ * default. The import is deferred so the module graph stays circularity-free
+ * for the local-only case (s3.ts imports the shared helpers from here).
+ */
 export function getStorageDriver(): StorageDriver {
   const config = getConfig();
-  if (config.STORAGE_DRIVER === 's3') return createS3StorageDriver();
+  if (config.STORAGE_DRIVER === 's3') {
+    const missing = [
+      ['S3_BUCKET', config.S3_BUCKET],
+      ['S3_ACCESS_KEY_ID', config.S3_ACCESS_KEY_ID],
+      ['S3_SECRET_ACCESS_KEY', config.S3_SECRET_ACCESS_KEY],
+    ]
+      .filter(([, value]) => !value)
+      .map(([name]) => name);
+    if (missing.length > 0) {
+      throw new Error(
+        `STORAGE_DRIVER=s3 requires ${missing.join(', ')} to be set — ` +
+          'fix the environment or set STORAGE_DRIVER=local.',
+      );
+    }
+    // Bucket is validated above; the non-null assertions are for the type
+    // checker only. Empty endpoint means AWS S3 proper.
+    return new S3StorageDriver({
+      endpoint: config.S3_ENDPOINT || 'https://s3.amazonaws.com',
+      bucket: config.S3_BUCKET!,
+      region: config.S3_REGION,
+      accessKeyId: config.S3_ACCESS_KEY_ID!,
+      secretAccessKey: config.S3_SECRET_ACCESS_KEY!,
+    });
+  }
   return new LocalStorageDriver(config.STORAGE_LOCAL_DIR);
 }
 
-async function streamToBuffer(stream: Readable, maxBytes: number): Promise<Buffer> {
+export async function streamToBuffer(stream: Readable, maxBytes: number): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const chunk of stream) {

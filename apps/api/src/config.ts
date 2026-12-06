@@ -141,6 +141,15 @@ const envSchema = z.object({
     .min(1024)
     .default(10 * 1024 * 1024),
 
+  // S3-compatible object store (ADR-0041) — MinIO, Cloudflare R2 or AWS S3.
+  // Empty S3_ENDPOINT means AWS S3 proper; 'auto' region works on R2/MinIO.
+  // The bucket must already exist — the driver never creates it.
+  S3_ENDPOINT: z.string().optional(),
+  S3_BUCKET: z.string().optional(),
+  S3_REGION: z.string().default('auto'),
+  S3_ACCESS_KEY_ID: z.string().optional(),
+  S3_SECRET_ACCESS_KEY: z.string().optional(),
+
   RATE_LIMIT_AUTH_WINDOW_MS: z.coerce
     .number()
     .int()
@@ -236,6 +245,13 @@ export function configWarnings(config: AppConfig = getConfig()): string[] {
       );
     if (config.STORAGE_DRIVER === 'local')
       warnings.push('STORAGE_DRIVER=local in production: uploads are not durable or shared.');
+    if (
+      config.STORAGE_DRIVER === 's3' &&
+      (!config.S3_BUCKET || !config.S3_ACCESS_KEY_ID || !config.S3_SECRET_ACCESS_KEY)
+    )
+      warnings.push(
+        'STORAGE_DRIVER=s3 without S3_BUCKET/S3_ACCESS_KEY_ID/S3_SECRET_ACCESS_KEY: file uploads will fail until the S3 env is completed.',
+      );
   }
   return warnings;
 }
