@@ -1,0 +1,67 @@
+# Deploys main to the production VPS over SSH — the §7 "Updating" sequence in
+# deploy/README.md, automated. Runs on every push to main and manually via the
+# Actions tab ("deploy-vps" → Run workflow). Setup (secrets, SSH user, key
+# separation) is documented in deploy/README.md §8.
+#
+# Requirements:
+#   secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY (private OpenSSH key, full text)
+#   optional: secret VPS_PORT (default 22),
+#             variable VPS_REPO_DIR (default /home/deployer/apps/pms)
+#
+# No third-party action is used — plain OpenSSH from the runner, so the
+# private key never reaches another party's code.
+
+name: deploy-vps
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          REPO_DIR: ${{ vars.VPS_REPO_DIR || '/home/deployer/apps/pms' }}
+        run: |
+          set -euo pipefail
+          if [ -z "${VPS_HOST}" ] || [ -z "${VPS_USER}" ] || [ -z "${VPS_SSH_KEY}" ]; then
+            echo "Missing secrets: set VPS_HOST, VPS_USER and VPS_SSH_KEY (see deploy/README.md §8)." >&2
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "${VPS_SSH_KEY}" > ~/.ssh/vps_key
+          chmod 600 ~/.ssh/vps_key
+
+          ssh -i ~/.ssh/vps_key -p "${VPS_PORT}" \
+            -o StrictHostKeyChecking=accept-new \
+            "${VPS_USER}@${VPS_HOST}" "REPO_DIR='${REPO_DIR}' bash -s" <<'EOF'
+          set -euo pipefail
+
+          if [ ! -d "$REPO_DIR" ]; then
+            echo "repo not found at $REPO_DIR — clone it once (deploy/README.md §8 step 1)" >&2
+            exit 1
+          fi
+
+          cd "$REPO_DIR"
+          git fetch origin main
+          git reset --hard origin/main
+          echo "deploying $(git log -1 --oneline)"
+
+          cd deploy
+          docker compose -f docker-compose.prod.yml build api web worker migrate
+          docker compose -f docker-compose.prod.yml up -d
+          docker image prune -f --filter "label=com.docker.compose.project=pms"
+
+          docker compose -f docker-compose.prod.yml ps
+          EOF
