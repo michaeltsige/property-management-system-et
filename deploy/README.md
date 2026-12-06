@@ -1,0 +1,203 @@
+# Deploying to your VPS (nginx + Postgres container)
+
+Production setup for one VPS that already runs nginx for other sites. The
+stack is four containers; nginx on the host is the only public entry point.
+
+```
+                    ┌────────────── VPS ─────────────────────────────┐
+ browser ── https ─▶│ nginx :443                                     │
+                    │   app.example.com → 127.0.0.1:3000 → web       │
+                    │   api.example.com → 127.0.0.1:4000 → api       │
+                    │                                                │
+                    │   worker  (cron jobs, OTP)   db (postgres:17)  │
+                    │   migrate (one-shot, on every up)              │
+                    │                                                │
+                    │   ./data/uploads  ← API writes files here      │
+                    └────────────────────────────────────────────────┘
+```
+
+The browser only ever talks to the web app: it calls `/api/*` on its own
+origin and the Next.js server forwards those requests to `api` internally
+(ADR-0026). The api subdomain exists for Chapa webhooks and direct Bearer
+clients (scripts, the future mobile app).
+
+## What runs where
+
+| Service | Image target | Public? | Purpose |
+|---|---|---|---|
+| `web` | `web` | via nginx → 127.0.0.1:3000 | Next.js: pages, static assets, PWA, `/api/*` proxy |
+| `api` | `api` | via nginx → 127.0.0.1:4000 | REST API; writes uploads to `/app/storage` |
+| `worker` | `worker` | no | Nightly charge generation, overdue/lease sweeps, OTP + notification delivery (`JOBS_ENABLED=true` here only) |
+| `db` | postgres:17-alpine | no (internal network) | Postgres, volume `pms-db-data` |
+| `migrate` | `migrate` | no | One-shot `prisma migrate deploy`, runs on every `up` before api/worker start |
+
+## Prerequisites
+
+- Docker Engine + compose plugin (`docker compose version` → v2.x).
+- nginx installed and working for your other sites (Debian/Ubuntu layout with
+  `sites-available`/`sites-enabled`; adjust paths if you use `conf.d`).
+- Two DNS **A records** → this VPS's IPv4 address (add AAAA too if you have IPv6):
+  - `app.your-domain` (or the bare domain)
+  - `api.your-domain`
+- RAM: **2 GB minimum to run**; the image build needs more — see "Building"
+  below if your VPS is small.
+- Ports 22/80/443 open; everything else closed. The app publishes only on
+  `127.0.0.1`, so it needs no extra firewall rules:
+  `ufw allow OpenSSH && ufw allow 80,443/tcp && ufw enable`
+
+## 1. Configure
+
+```bash
+git clone https://github.com/michaeltsige/property-management-system-et.git
+cd property-management-system-et
+
+cp deploy/.env.production.example deploy/.env
+nano deploy/.env
+```
+
+In `deploy/.env`:
+
+1. Replace both placeholder hostnames (`app.example.com`, `api.example.com`)
+   with your real subdomains.
+2. `POSTGRES_PASSWORD` → `openssl rand -hex 24`. The db container and the
+   api/worker `DATABASE_URL` are both derived from this one value.
+3. `JWT_ACCESS_SECRET` and `FIELD_ENCRYPTION_KEY` → `openssl rand -hex 32`
+   each. Losing the encryption key makes stored tenant ID numbers unreadable,
+   so back it up somewhere safe (password manager).
+4. Leave the three providers on `mock` for testing — payments simulate, OTP
+   codes are printed in the worker logs, no email is sent.
+
+## 2. Build and start
+
+```bash
+docker compose -f deploy/docker-compose.prod.yml build
+docker compose -f deploy/docker-compose.prod.yml up -d
+```
+
+`up` runs `migrate` first (api and worker wait for it), then starts
+`db → api → web → worker`. Check:
+
+```bash
+docker compose -f deploy/docker-compose.prod.yml ps
+docker compose -f deploy/docker-compose.prod.yml logs -f api worker
+```
+
+The api healthcheck turns green after ~30 s. If `worker` warns
+`PAYMENT_PROVIDER=mock in production`, that is expected for a testing
+deployment — it is the code telling you real payments are off.
+
+### Building on a small VPS
+
+The `build` step compiles the Next.js app and needs ~2 GB free RAM. On a 1 GB
+VPS, either add swap (`fallocate -l 2G /swapfile && chmod 600 /swapfile &&
+mkswap /swapfile && swapon /swapfile`) or build the images elsewhere and ship
+them:
+
+```bash
+docker build --target api -t pms-api . && docker build --target web -t pms-web . \
+  && docker build --target worker -t pms-worker . && docker build --target migrate -t pms-migrate .
+docker save pms-api pms-web pms-worker pms-migrate | gzip > pms-images.tgz
+# scp to the VPS, then: gunzip -c pms-images.tgz | docker load
+```
+
+With preloaded images, `docker compose ... up -d` skips the build.
+
+## 3. Seed demo data (optional, testing only)
+
+Skipped by default — a real deployment creates its organization through the
+UI. For the testing domain, load the demo organization:
+
+```bash
+docker compose -f deploy/docker-compose.prod.yml run --rm migrate prisma db seed
+```
+
+Demo login: `owner@demo.test` / `DemoPass123`. Tenant portal logins use
+`+251911000001`…`+251911000014`; the mock provider logs message metadata in
+production but never OTP bodies — read the code from the `Notification`
+payload: `docker compose ... exec db psql -U pms pms_prod -c "select payload,
+created_at from \"Notification\" where channel = 'sms' order by created_at
+desc limit 5;"`, or run with `NODE_ENV=development` while testing to have OTPs
+printed in worker logs.
+Demo data
+covers thirteen past months (Pagume is never billed); Meskel/Hidar charges
+need the "Generate charges" button on the Charges page when the season opens.
+
+To wipe and re-seed later: `docker compose ... down` (keep the volume!),
+`docker volume rm pms_pms-db-data`, `up -d`, seed again. `pms_` is the
+compose project name prefix.
+
+## 4. nginx + TLS
+
+```bash
+sed -i 's/app\.example\.com/app.your-domain/g; s/api\.example\.com/api.your-domain/g' deploy/nginx/pms.conf
+sudo cp deploy/nginx/pms.conf /etc/nginx/sites-available/pms.conf
+sudo ln -s /etc/nginx/sites-available/pms.conf /etc/nginx/sites-enabled/pms.conf
+sudo nginx -t && sudo systemctl reload nginx
+
+sudo apt install certbot python3-certbot-nginx
+sudo certbot --nginx -d app.your-domain -d api.your-domain
+```
+
+Certbot converts both blocks to HTTPS with redirects and installs the renewal
+timer. Cookies work automatically: nginx forwards `X-Forwarded-Proto: https`
+and the app marks session cookies `Secure` (plus `COOKIE_SECURE=true` as a
+safety net in `deploy/.env`).
+
+If port 3000/4000 conflicts with another app on this VPS, change only the
+**left** side of the ports mapping in `deploy/docker-compose.prod.yml` (e.g.
+`127.0.0.1:13000:3000`) and the matching `proxy_pass` in the nginx file.
+
+## 5. Verify
+
+1. `https://app.your-domain` loads; sign in with the demo account.
+2. Upload a receipt (Charges → a charge with a PDF/JPEG) — then confirm it
+   survived: `ls data/uploads/` (files are `<orgId>/<date>/<uuid>.<ext>`).
+   This proves the bind mount works; without it uploads vanish on rebuild.
+3. Tenant portal: sign in with `+251911000001`; with mock SMS the OTP is in
+   `docker compose -f deploy/docker-compose.prod.yml logs worker`.
+4. Direct API check: `curl https://api.your-domain/health` → `{"status":"ok"}`.
+
+## 6. Backups
+
+Database (nightly cron, e.g. `3 3 * * *`):
+
+```bash
+docker compose -f deploy/docker-compose.prod.yml exec -T db \
+  pg_dump -U pms pms_prod | gzip > "/root/backups/pms-$(date +%F).sql.gz"
+```
+
+Uploads (same cron): `tar czf "/root/backups/pms-uploads-$(date +%F).tgz" data/uploads`
+
+Keep 7–14 days and copy off-box occasionally (scp/rsync to your laptop or any
+object storage). To restore: `gunzip -c FILE.sql.gz | docker compose ... exec -T db psql -U pms pms_prod`.
+
+## 7. Updating
+
+```bash
+git pull
+docker compose -f deploy/docker-compose.prod.yml build
+docker compose -f deploy/docker-compose.prod.yml up -d
+```
+
+`migrate` re-runs `prisma migrate deploy` on `up`, so new migrations apply
+automatically and idempotently. Uploads and the db volume are untouched by
+rebuilds; prune old images occasionally (`docker image prune -f`).
+
+## File storage — how it works
+
+- Driver: local disk (`STORAGE_DRIVER=local`), root `/app/storage` in the api
+  container, bind-mounted to `./data/uploads` on the host — survives rebuilds,
+  backups are a plain `tar`.
+- Layout: `<organizationId>/<upload-date>/<uuid>.<extension>` — filenames are
+  never taken from user input, keys are scoped per organization.
+- Accepted: PDF, JPEG, PNG, WebP only; the **bytes** are sniffed (magic
+  numbers), not the declared MIME type, and the cap is `MAX_UPLOAD_BYTES`
+  (10 MB; nginx allows 12m on both hosts).
+- Access: files are never served from disk by a public path. They stream back
+  through authenticated `/api/v1` endpoints (portal documents, receipts,
+  notices), which the browser reaches through the same-origin web proxy —
+  so a leaked URL is useless without a session, and every download is
+  permission-checked.
+- Growth path: an S3-compatible driver (Cloudflare R2) is planned
+  (ADR-0006); switching later is a config change, call sites are already
+  abstracted. Until then, the tar backup above is the durability story.

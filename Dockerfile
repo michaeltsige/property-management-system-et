@@ -1,10 +1,11 @@
 # syntax=docker/dockerfile:1
 #
-# One build, three runnable images — deploy the target you need:
+# One build, four runnable images — deploy the target you need:
 #
 #   docker build --target api    -t pms-api .
 #   docker build --target web    -t pms-web .
 #   docker build --target worker -t pms-worker .   (same tree as api, runs the scheduler)
+#   docker build --target migrate -t pms-migrate .  (one-shot: prisma migrate deploy / db seed)
 #
 # All targets run on node:20-bookworm-slim (glibc — matches the Prisma engines
 # and @node-rs/argon2 binaries built below). Every target honours the platform-
@@ -101,3 +102,23 @@ WORKDIR /app
 COPY --from=build /out/web ./
 EXPOSE 3000
 CMD node node_modules/next/dist/bin/next start -H 0.0.0.0 -p ${PORT:-3000}
+
+# ---------------------------------------------------------------------------
+# migrate: the api tree plus the tooling that `pnpm deploy --prod` pruned out
+# (the Prisma CLI is a devDependency; the build stage installs it globally at
+# exactly the client's version, so the global tree is copied rather than
+# re-downloaded). One-shot container for `prisma migrate deploy` and, with the
+# dev-only `tsx` runner added, `prisma db seed`:
+#
+#   docker compose run --rm migrate              # apply pending migrations
+#   docker compose run --rm migrate prisma db seed   # optional demo data
+# ---------------------------------------------------------------------------
+FROM node:20-bookworm-slim AS migrate
+ENV NODE_ENV=production
+RUN apt-get update -y && apt-get install -y --no-install-recommends openssl
+WORKDIR /app
+COPY --from=build /out/api ./
+COPY --from=build /usr/local/lib/node_modules/prisma /usr/local/lib/node_modules/prisma
+RUN ln -sf /usr/local/lib/node_modules/prisma/build/index.js /usr/local/bin/prisma \
+ && npm i -g --silent tsx@4.23.15
+CMD ["prisma", "migrate", "deploy"]
