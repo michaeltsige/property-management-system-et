@@ -277,3 +277,45 @@ this contract, confirmed from the official documentation on 2026-10-16:
   contract in-process (same tx_ref shape, checkout redirect, verify semantics,
   signed webhooks). No network, no Chapa account.
 
+
+## 7. SMSEthiopia — documented API contract
+
+The SMSEthiopia adapter (`apps/api/src/providers/sms/index.ts`,
+`SmsEthiopiaProvider`, ADR-0040) implements exactly this contract, confirmed
+from the live API reference on 2026-12-06:
+
+- Source: `smsethiopia.com` → Docs → API Reference → "SMS API v1/v2 (Live)",
+  "Error Codes", and the guides "Send your first SMS", "Free Test Campaign &
+  Whitelist" (the docs SPA; read in a rendered browser session).
+- **Send** — `POST https://smsethiopia.com/api/v2/sms/send` with the `KEY:
+  <api key>` header (alias `API_KEY` also accepted) and
+  `Content-Type: application/json`. Body: `{ msisdn, text, messageType? }` —
+  msisdn must start with `2519` and be exactly 12 digits (no `+`); a 160-GSM
+  character text is one SMS, Unicode (Amharic) is 70 characters per segment.
+  Response: `{ sent: true, id, description: "Accepted for delivery",
+  segments, status: "ACCEPTED" }` where `id` is a real ULID string (v1's id
+  is always 0 — that is precisely why v2 is used). Sending is asynchronous:
+  `sent: true` means queued for delivery, not delivered.
+- **Sender identity is not a request field.** Each API key is scoped to one
+  campaign in the SMSEthiopia console; the campaign's (approved) Sender ID is
+  stamped on every message sent with that key.
+- **Status lookup** — `GET /api/v2/sms/{id}` returns
+  `{ id, resourceId, msisdn, segments, status, createdAt }`; lifecycle
+  `ACCEPTED → SENT → DELIVERED | UNDELIVERED`. Not used by the adapter (an
+  OTP's usefulness decays in minutes); delivery-report webhooks are a paid
+  per-campaign add-on and also unused.
+- **Errors** — business errors are HTTP 400 with
+  `{ error_message: "… Error Code :: 100xx" }`: 10000 invalid MSISDN, 10002
+  campaign not activated, 10005 insufficient package balance, 10006 sender
+  ID not approved, 10007 recipient not whitelisted (free test campaign only).
+  Missing fields return 400 keyed by field name
+  (`{"msisdn": "msisdn is mandatory"}`). 401 = key missing/invalid/deactivated;
+  429 = per-account rate limit (all keys of one account share it, v1+v2
+  combined; back off and retry); 500 = server error.
+- **Free test campaign** — new accounts get the "Default" campaign: 100 free
+  SMS on the shared sender 8726, deliverable ONLY to numbers verified in the
+  dashboard whitelist (the signup number is whitelisted automatically;
+  anything else → 10007). Paid campaigns with an approved Sender ID have no
+  whitelist. The seeded demo phones (`+251911000001…014`) are therefore not
+  deliverable on a free test campaign — verify a real phone in
+  Campaign → Default → Whitelist, or buy a package.

@@ -820,3 +820,61 @@ confirmed documentation — no schema, route, or UI changes remain.
 - Adding a provider = one adapter folder + its credential descriptor in
   `@pms/shared` + registry entry; the Organization UI renders it from the
   descriptor without further changes.
+
+## ADR-0040 — Real SMS through SMSEthiopia: adapter against the confirmed v2 contract
+
+Accepted 2026-12-06 (replaces the `ethio-telecom-sms` placeholder of the
+notifications ADR; the owner obtained an account and API key on
+smsethiopia.com, a licensed Ethio Telecom SMS aggregator).
+
+**Decision.** `SMS_PROVIDER=sms-ethiopia` selects a real HTTP adapter
+(`providers/sms/index.ts`, `SmsEthiopiaProvider`) implemented strictly
+against the documented contract: `POST /api/v2/sms/send` with the `KEY:`
+header carrying `SMS_API_KEY`, a JSON body of `{msisdn, text}` where msisdn
+is `2519XXXXXXXX` (12 digits, no `+` — the app's E.164 phones are
+normalized in the adapter), and no sender name anywhere in the request: each
+API key belongs to one SMSEthiopia campaign whose approved Sender ID is
+stamped on every message, so `SMS_SENDER_NAME` is deleted from the config
+schema. The v2 send reply's ULID message id becomes the Notification row's
+`providerRef` (v1's `id` is always 0 — v2 was chosen for exactly this
+correlation id). Failures never throw: both documented 400 shapes (the
+business `error_message` carrying its `Error Code :: 100xx`, and the
+field-keyed validation body), 401, 429 and 5xx become one honest `detail`
+line on a `failed` Notification row; a 200 without `sent: true` is treated
+as an undocumented shape, not a success. A 15-second request timeout keeps
+one slow gateway from stalling the notification queue.
+
+**Why SMSEthiopia and why v2.** The previous placeholder refused to invent
+an API contract — the rule ADR-0039 states for payments. The owner provided
+the gateway account, the API reference was read end to end, and the contract
+is now confirmed, so the same rule says: implement it. v2 (send + status
+lookup + webhooks) is live with the same request body as v1; the ULID in
+every reply is the only machine-usable correlation id either version offers.
+
+**What is deliberately NOT built.**
+- *Status polling and delivery webhooks.* A portal OTP is useful for
+  minutes; "accepted for delivery" plus the server-side 10-minute code TTL
+  is the honest signal. Polling `GET /api/v2/sms/{id}` would spend rate
+  limit on information nobody acts on (the webhook add-on is paid, +15 ETB
+  per package, and its event is one per message anyway).
+- *Credential-imply-intent selection.* Payments select the real provider
+  when a key exists even under `PAYMENT_PROVIDER=mock` (ADR-0039), because a
+  real key testing against the demo gateway once burned the owner. SMS keeps
+  explicit selection only: a set `SMS_API_KEY` with the provider left on
+  `mock` means the demo still runs (and dev never spends real package
+  credits by accident); a missing key under `sms-ethiopia` logs a startup
+  warning and every send fails with a clear detail.
+
+**Consequences.**
+- msisdn validation is stricter than the app's phone schema: the gateway
+  takes `2519…` only, so a `+2517…` (Safaricom) tenant number fails
+  locally with a message naming the contract, before any network call.
+- The free test campaign ("Default", 100 SMS, shared sender 8726) only
+  delivers to dashboard-verified whitelist numbers — the seeded demo phones
+  (`+251911000001…014`) return `Error Code :: 10007` there, by design.
+  Real tenants need a paid package; a real phone can be whitelisted for
+  manual testing.
+- Amharic/Unicode OTP text is 70 characters per segment (GSM is 160): the
+  portal OTP template fits in one segment in every language.
+- The mock provider is unchanged for development; `/health` and `/ready`
+  report `smsProvider: 'sms-ethiopia'` when it is selected.

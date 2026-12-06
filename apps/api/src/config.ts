@@ -104,7 +104,10 @@ const envSchema = z.object({
   WORKER_CRON_OVERDUE_SWEEP: z.string().default('30 2 * * *'),
 
   PAYMENT_PROVIDER: z.enum(['mock', 'telebirr', 'chapa']).default('mock'),
-  SMS_PROVIDER: z.enum(['mock', 'ethio-telecom-sms']).default('mock'),
+  // SMSEthiopia gateway (https://smsethiopia.com). The key is issued per
+  // campaign in the SMSEthiopia console; the campaign's Sender ID applies
+  // automatically, so there is no sender-name variable.
+  SMS_PROVIDER: z.enum(['mock', 'sms-ethiopia']).default('mock'),
   // Email delivery. 'resend' uses the Resend HTTP API (free tier: 3,000
   // emails/month, 100/day — resend.com). 'mock' logs bodies in development and
   // records provider refs on notifications without delivering anything.
@@ -125,9 +128,10 @@ const envSchema = z.object({
   TELEBIRR_PUBLIC_KEY: z.string().optional(),
   TELEBIRR_PRIVATE_KEY: z.string().optional(),
   TELEBIRR_SHORT_CODE: z.string().optional(),
+  // Base-URL override for the SMSEthiopia API host (tests, a self-hosted
+  // relay). Empty/absent uses the documented https://smsethiopia.com.
   SMS_API_URL: z.string().optional(),
   SMS_API_KEY: z.string().optional(),
-  SMS_SENDER_NAME: z.string().optional(),
 
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   STORAGE_LOCAL_DIR: z.string().default('./storage'),
@@ -220,6 +224,10 @@ export function configWarnings(config: AppConfig = getConfig()): string[] {
       );
     if (config.SMS_PROVIDER === 'mock')
       warnings.push('SMS_PROVIDER=mock in production: no SMS will actually be sent.');
+    if (config.SMS_PROVIDER === 'sms-ethiopia' && !config.SMS_API_KEY)
+      warnings.push(
+        'SMS_PROVIDER=sms-ethiopia without SMS_API_KEY in production: portal OTP codes cannot be sent.',
+      );
     if (config.EMAIL_PROVIDER === 'mock')
       warnings.push('EMAIL_PROVIDER=mock in production: no email will actually be sent.');
     if (config.EMAIL_PROVIDER === 'resend' && !config.RESEND_API_KEY)
