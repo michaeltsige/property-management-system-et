@@ -182,45 +182,76 @@ docker compose -f deploy/docker-compose.prod.yml up -d
 `migrate` re-runs `prisma migrate deploy` on `up`, so new migrations apply
 automatically and idempotently. Uploads and the db volume are untouched by
 rebuilds; prune old images occasionally (`docker image prune -f`). Or let
-GitHub Actions do this on every push to main — §8.
+GitHub Actions do it after CI passes — §8.
 
 ## 8. Deploy from GitHub Actions
 
-`.github/workflows/deploy.yml` runs the §7 sequence over SSH on every push to
-`main` (and manually via the Actions tab → "deploy-vps" → Run workflow).
+`.github/workflows/deploy.yml` runs the §7 sequence over SSH — but only after
+the **CI workflow has passed** on the commit (and manually via the Actions tab →
+"deploy-vps" → Run workflow, from the main branch). It deploys the exact commit
+CI tested, dumps the database to `~/backups` before touching anything, verifies
+`/health/ready` on both containers afterwards, and rolls back to the previous
+images if the health check never passes. A rollback does **not** undo database
+migrations — keep migrations additive.
 
 Set up once:
 
 1. **A deploy SSH user on the VPS** (not root): reusing your existing
    `deployer` user is fine — see the note below on separating the *key*.
    The user needs `docker` group membership (`usermod -aG docker deployer`)
-   so compose runs without sudo, and the repo cloned at a known path:
+   so compose runs without sudo, and the repo cloned at a known path.
+   The repo is public today, so an anonymous https clone also works — but
+   prefer a read-only deploy key anyway: it future-proofs the clone if the
+   repo goes private, and GitHub allows only one deploy key per repo (a key
+   used by another project will be rejected):
    ```bash
-   sudo -u deployer git clone https://github.com/michaeltsige/property-management-system-et.git /home/deployer/apps/pms
+   ssh-keygen -t ed25519 -f ~/.ssh/pms_deploy -N "" -C "vps-pms-deploy"
+   cat >> ~/.ssh/config <<'EOF'
+
+   Host github-pms
+     HostName github.com
+     User git
+     IdentityFile ~/.ssh/pms_deploy
+     IdentitiesOnly yes
+   EOF
+   chmod 600 ~/.ssh/config ~/.ssh/pms_deploy
+   # add ~/.ssh/pms_deploy.pub on GitHub: repo → Settings → Deploy keys (read-only)
+   git clone git@github-pms:michaeltsige/property-management-system-et.git ~/apps/pms
    ```
-   `deployer` only reads the public repo, so no VPS-side GitHub credential
-   is needed. `deploy/.env` and `data/` live inside the clone and are never
-   touched by the workflow (gitignored).
-2. **A dedicated SSH key for this project** (`ssh-keygen -t ed25519 -f pms_ci`),
-   its *public* half appended to `~deployer/.ssh/authorized_keys` on the VPS,
-   the *private* half pasted into the GitHub repo secret `VPS_SSH_KEY`.
-   Generate a separate key even if the user is shared: then this repo's CI
-   cannot be used against your other project's key (and vice versa), and
-   revoking either side is one line in `authorized_keys`.
+   `deploy/.env` and `data/` live inside the clone and are never touched by
+   the workflow (gitignored).
+2. **A dedicated SSH key for CI** (`ssh-keygen -t ed25519 -f ~/.ssh/pms_ci -N ""
+   -C "github-actions-pms"`), its *public* half appended to
+   `~deployer/.ssh/authorized_keys` on the VPS, the *private* half pasted into
+   the GitHub repo secret `VPS_SSH_KEY`. Generate a separate key even if the
+   user is shared: then this repo's CI cannot be used against your other
+   project's key (and vice versa), and revoking either side is one line in
+   `authorized_keys`. Verify the host key before writing it down: the
+   fingerprint of `ssh-keyscan -t ed25519 <VPS_HOST>` must match
+   `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` printed on the VPS.
 3. **Repo secrets/variables** (Settings → Secrets and variables → Actions):
    `VPS_HOST` (IP or hostname), `VPS_USER` (`deployer`), `VPS_SSH_KEY`
-   (private key, full OpenSSH text), and optional `VPS_PORT` (default 22)
+   (private key, full OpenSSH text), `VPS_KNOWN_HOSTS` (the full
+   `ssh-keyscan -t ed25519 <VPS_HOST>` output line — the workflow pins the
+   host key and refuses unknown ones), and optional `VPS_PORT` (default 22)
    and variable `VPS_REPO_DIR` (default `/home/deployer/apps/pms`).
 
-What the workflow does per run: `git fetch` + `reset --hard origin/main`
-(the VPS clone is never hand-edited — `deploy/.env` is gitignored),
-`docker compose build` for api/web/worker/migrate, `up -d` (migrations apply
-through the one-shot migrate service), then prunes dangling build layers so
-the disk does not creep on a small VPS. Builds happen on the VPS — on a 1 GB
-box make sure swap exists (§ "Building on a small VPS"), or switch to
-docker-save/-load shipping.
+**Order matters:** the workflow's trigger (`workflow_run`) only takes effect
+once this file is on the default branch. Complete the first deployment by hand
+(§2 build + `up -d`, nginx + TLS in §4) *before* merging this workflow to
+main — otherwise the first runs would deploy to a server that is not ready
+yet and fail. After the first hand deploy works, merge and run
+"deploy-vps" once from the Actions tab to watch the log end to end.
 
-To make deploys manual-only, delete the `push:` block in the workflow file.
+What the workflow does per run: `git fetch` + `reset --hard` to the tested SHA
+(the VPS clone is never hand-edited — `deploy/.env` is gitignored), a
+pre-deploy `pg_dump -Fc` into `~/backups/pms-pre-<sha>.dump` (dumps older than
+14 days pruned), `docker compose build` for api/web/worker/migrate, `up -d`
+(migrations apply through the one-shot migrate service), health verification,
+rollback to the previous images on failure, then pruning of dangling build
+layers so the disk does not creep on a small VPS. Builds happen on the VPS —
+on a 1 GB box make sure swap exists (§ "Building on a small VPS"), or switch
+to docker-save/-load shipping.
 
 ## File storage — how it works
 
