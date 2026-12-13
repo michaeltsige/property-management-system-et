@@ -12,6 +12,13 @@
 #   - rolls back to the previous images if the health check never passes.
 # A rollback does NOT undo database migrations — keep migrations additive.
 #
+# The remote script is shipped as a FILE (scp) and run with `bash <file>`.
+# Never pipe it through ssh's stdin heredoc: on 2026-12-13 the heredoc version
+# truncated mid-flight on its first two real runs — the remote bash saw EOF right
+# after `echo "deploying"`, exited 0, and the jobs reported success while nothing
+# was built. scp checksums the transfer, the size gate below turns a truncated
+# local heredoc into a loud failure, and `</dev/null` keeps stdin out of play.
+#
 # Secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY (private OpenSSH key, full text),
 #          VPS_KNOWN_HOSTS (the ssh-keyscan line for the host).
 # Optional: secret VPS_PORT (default 22), variable VPS_REPO_DIR
@@ -59,8 +66,8 @@ jobs:
           printf '%s\n' "${VPS_KNOWN_HOSTS}" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
 
-          ssh -i ~/.ssh/vps_key -p "${VPS_PORT}" -o StrictHostKeyChecking=yes \
-            "${VPS_USER}@${VPS_HOST}" "REPO_DIR='${REPO_DIR}' SHA='${SHA}' bash -s" <<'EOF'
+          REMOTE_SCRIPT="$RUNNER_TEMP/pms-deploy.sh"
+          cat > "$REMOTE_SCRIPT" <<'EOF'
           set -euo pipefail
 
           if [ ! -d "$REPO_DIR" ]; then
@@ -113,4 +120,19 @@ jobs:
 
           docker image prune -f --filter "label=com.docker.compose.project=pms"
           $C ps
+          rm -f -- "$0"
           EOF
+
+          bytes=$(wc -c < "$REMOTE_SCRIPT")
+          echo "remote script: ${bytes} bytes (full script is ~1.7 KB)"
+          # The 2026-12-13 bug: a truncated heredoc deployed nothing while the
+          # job still reported success. Gate on the byte count and on the last
+          # line being present, so truncation anywhere fails loudly here.
+          test "$bytes" -ge 1400
+          grep -qx 'rm -f -- "$0"' "$REMOTE_SCRIPT"
+
+          scp -q -i ~/.ssh/vps_key -P "${VPS_PORT}" -o StrictHostKeyChecking=yes \
+            "$REMOTE_SCRIPT" "${VPS_USER}@${VPS_HOST}:pms-deploy.sh"
+          ssh -i ~/.ssh/vps_key -p "${VPS_PORT}" -o StrictHostKeyChecking=yes \
+            "${VPS_USER}@${VPS_HOST}" \
+            "REPO_DIR='${REPO_DIR}' SHA='${SHA}' bash ~/pms-deploy.sh" < /dev/null
