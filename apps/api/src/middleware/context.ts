@@ -43,7 +43,10 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
  *
  * Platform admins may target another organization explicitly with the
  * `x-organization-id` header (used by support tooling); everyone else is pinned
- * to the organization in their access token.
+ * to the organization in their access token. A platform-only operator (no
+ * membership, `org: null`) has no implicit scope: without the header the
+ * request is rejected — the console surface is reached through platform routes,
+ * not org-scoped ones.
  */
 export function organizationIdOf(req: Request): string {
   const principal = req.auth;
@@ -51,6 +54,9 @@ export function organizationIdOf(req: Request): string {
   if (principal.isPlatformAdmin) {
     const override = req.header('x-organization-id');
     if (override && override.trim().length > 0) return override.trim();
+  }
+  if (principal.organizationId === null) {
+    throw unauthenticated('This session is not scoped to an organization');
   }
   return principal.organizationId;
 }

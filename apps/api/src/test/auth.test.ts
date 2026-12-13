@@ -243,6 +243,85 @@ describe('authorization basics', () => {
   });
 });
 
+describe('platform-only operator sessions', () => {
+  /** A platform admin with NO membership: tokens must carry `org: null`. */
+  async function createPlatformOnlyOperator(label: string) {
+    const prisma = getPrisma();
+    const passwordHash = await hashPassword(TEST_PASSWORD);
+    return prisma.user.create({
+      data: {
+        email: `${label}@platform.test`,
+        fullName: 'Platform Operator',
+        passwordHash,
+        isPlatformAdmin: true,
+        emailVerifiedAt: new Date(),
+      },
+    });
+  }
+
+  it('signs an org-less operator into the console only; org routes reject the null scope', async () => {
+    const user = await createPlatformOnlyOperator('console-op');
+    const login = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: user.email, password: TEST_PASSWORD })
+      .expect(200);
+
+    expect(login.body.organization).toBeNull();
+    expect(login.body.memberships).toEqual([]);
+    expect(login.body.user.isPlatformAdmin).toBe(true);
+
+    const { accessToken, refreshToken } = login.body.tokens as {
+      accessToken: string;
+      refreshToken: string;
+    };
+
+    // The console is the whole surface.
+    await request(app).get('/api/v1/platform/stats').set('Authorization', `Bearer ${accessToken}`).expect(200);
+    const me = await request(app).get('/api/v1/auth/me').set('Authorization', `Bearer ${accessToken}`).expect(200);
+    expect(me.body.user.organizationId).toBeNull();
+    expect(me.body.user.isPlatformAdmin).toBe(true);
+
+    // Org-scoped routes reject the null organization scope...
+    await request(app).get('/api/v1/leases').set('Authorization', `Bearer ${accessToken}`).expect(401);
+    // ...and the tenant portal does not treat the operator as a tenant.
+    await request(app).get('/api/v1/portal/me').set('Authorization', `Bearer ${accessToken}`).expect(401);
+
+    // Refresh re-issues platform-only tokens — never "falls back" into an org.
+    const refreshed = await request(app).post('/api/v1/auth/refresh').send({ refreshToken }).expect(200);
+    const nextToken = refreshed.body.tokens.accessToken as string;
+    await request(app).get('/api/v1/platform/stats').set('Authorization', `Bearer ${nextToken}`).expect(200);
+    await request(app).get('/api/v1/leases').set('Authorization', `Bearer ${nextToken}`).expect(401);
+  });
+
+  it('removing the platform flag kills the session on the next request', async () => {
+    const user = await createPlatformOnlyOperator('flag-kill');
+    const login = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: user.email, password: TEST_PASSWORD })
+      .expect(200);
+    const accessToken = login.body.tokens.accessToken as string;
+
+    await request(app).get('/api/v1/platform/stats').set('Authorization', `Bearer ${accessToken}`).expect(200);
+
+    await getPrisma().user.update({
+      where: { id: user.id },
+      data: { isPlatformAdmin: false },
+    });
+
+    // The flag is re-read from the database on every request.
+    await request(app).get('/api/v1/platform/stats').set('Authorization', `Bearer ${accessToken}`).expect(403);
+    await request(app).get('/api/v1/auth/me').set('Authorization', `Bearer ${accessToken}`).expect(403);
+  });
+
+  it('still refuses the console to a signed-in non-operator', async () => {
+    const fixture = await createOrganizationFixture('platform-deny');
+    await request(app)
+      .get('/api/v1/platform/stats')
+      .set('Authorization', `Bearer ${fixture.accessToken}`)
+      .expect(403);
+  });
+});
+
 describe('email verification', () => {
   async function registerUnverified(email: string): Promise<string> {
     const response = await request(app)

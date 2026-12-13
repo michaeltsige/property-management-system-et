@@ -392,11 +392,52 @@ export async function login(
     : memberships[0];
 
   if (!membership) {
-    throw forbidden(
-      memberships.length > 0
-        ? 'No active membership in that organization'
-        : 'This account has no active organization membership',
-    );
+    // A platform admin with no membership signs into the console only: tokens
+    // carry `org: null`, org-scoped routes reject them, and the web app routes
+    // this session to /platform.
+    if (!user.isPlatformAdmin) {
+      throw forbidden(
+        memberships.length > 0
+          ? 'No active membership in that organization'
+          : 'This account has no active organization membership',
+      );
+    }
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() },
+    });
+
+    const tokens = await issueTokens(user.id, null, 'owner_admin', user.email, true, {
+      requestId: meta.requestId,
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+    });
+
+    await recordAudit(prisma, {
+      actorUserId: user.id,
+      action: 'login',
+      entityType: 'User',
+      entityId: user.id,
+      after: { outcome: 'success', session: 'platform_only' },
+      requestId: meta.requestId ?? null,
+      ipAddress: meta.ip ?? null,
+    });
+
+    return {
+      tokens,
+      role: 'owner_admin',
+      user: {
+        id: user.id,
+        email: user.email,
+        fullName: user.fullName,
+        calendar: (user.calendar ?? 'ethiopian') as 'ethiopian' | 'gregorian',
+        language: user.language,
+        isPlatformAdmin: true,
+      },
+      organization: null,
+      memberships: [],
+    };
   }
   if (membership.organization.status !== 'active') throw forbidden('This organization is not active');
 
@@ -459,7 +500,7 @@ export async function login(
 
 export async function issueTokens(
   userId: string,
-  organizationId: string,
+  organizationId: string | null,
   role: Role,
   email: string,
   isPlatformAdmin: boolean,
@@ -538,11 +579,21 @@ export async function refresh(
   }
   if (session.expiresAt < new Date()) throw unauthenticated('Session expired');
 
-  // Stay in the session's organization. Membership must still be active there.
+  // A platform-only session (org null on the row AND the operator flag) re-issues
+  // platform-only tokens — it never "falls back" into an organization the user
+  // may have joined since. The membership fallback below only serves sessions
+  // created before the organizationId column existed.
+  const platformOnly = session.organizationId === null && session.user.isPlatformAdmin;
   const membership = session.organizationId
     ? session.user.memberships.find((m) => m.organizationId === session.organizationId)
     : session.user.memberships[0];
+
   if (!membership) {
+    if (!session.user.isActive) throw unauthenticated('This account has been disabled');
+    if (platformOnly) {
+      await prisma.authSession.update({ where: { id: session.id }, data: { revokedAt: new Date() } });
+      return issueTokens(session.userId, null, 'owner_admin', session.user.email, true, meta);
+    }
     throw notFound(
       session.organizationId
         ? 'No active membership in the organization of this session'

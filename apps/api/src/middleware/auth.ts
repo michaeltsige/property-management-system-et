@@ -20,7 +20,8 @@ import { getPrisma } from '../lib/prisma.js';
 
 export interface AccessTokenClaims {
   sub: string;
-  org: string;
+  /** Organization in scope; `null` = platform-only operator (no membership). */
+  org: string | null;
   role: Role;
   email: string;
   /** Platform operator flag; still re-checked against the database. */
@@ -49,10 +50,16 @@ export async function verifyAccessToken(token: string): Promise<AccessTokenClaim
       issuer: 'pms-et',
       audience: 'pms-et-api',
     });
-    if (!payload.sub || typeof payload.org !== 'string' || typeof payload.role !== 'string') return null;
+    if (
+      !payload.sub ||
+      typeof payload.role !== 'string' ||
+      (typeof payload.org !== 'string' && payload.org !== null)
+    ) {
+      return null;
+    }
     return {
       sub: payload.sub,
-      org: payload.org,
+      org: payload.org as string | null,
       role: payload.role as Role,
       email: String(payload.email ?? ''),
       platform: payload.platform === true,
@@ -88,6 +95,38 @@ export async function attachPrincipal(req: Request, _res: Response, next: NextFu
 
   try {
     const prisma = getPrisma();
+
+    // Platform-only operators carry org: null — their principal is built from
+    // the User row, and both the platform flag and the active state are re-read
+    // here, so removing either kills the session on the next request. They have
+    // no membership, so the role is the staff baseline; org-scoped routes reject
+    // them via organizationIdOf before permissions can matter.
+    if (claims.org === null) {
+      const user = await prisma.user.findUnique({ where: { id: claims.sub } });
+      if (!user || !user.isActive) {
+        next(unauthenticated('This account has been disabled'));
+        return;
+      }
+      if (!user.isPlatformAdmin) {
+        next(forbidden('Platform administrator access required'));
+        return;
+      }
+      const principal: AuthPrincipal = {
+        userId: user.id,
+        email: user.email,
+        fullName: user.fullName,
+        organizationId: null,
+        role: 'owner_admin',
+        permissions: permissionsForRole('owner_admin'),
+        isPlatformAdmin: true,
+        calendar: (user.calendar ?? 'ethiopian') as CalendarKind,
+        language: user.language as LanguageCode,
+      };
+      req.auth = principal;
+      next();
+      return;
+    }
+
     const membership = await prisma.membership.findUnique({
       where: { organizationId_userId: { organizationId: claims.org, userId: claims.sub } },
       include: { organization: true, user: true },

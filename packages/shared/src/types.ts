@@ -13,8 +13,12 @@ export interface AuthPrincipal {
   userId: string;
   email: string;
   fullName: string;
-  /** Organization currently in scope for this request. */
-  organizationId: string;
+  /**
+   * Organization currently in scope for this request. `null` marks a
+   * platform-only operator (a platform admin with no organization membership):
+   * their whole surface is the console, and every org-scoped route rejects them.
+   */
+  organizationId: string | null;
   role: Role;
   permissions: readonly Permission[];
   /** Platform operators can create organizations and manage global overrides. */

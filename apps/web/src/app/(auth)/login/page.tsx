@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, PLATFORM_DISPLAY_ORG, loginDestination } from '@/lib/api';
 import { usePreferences } from '@/lib/preferences';
 
 import { Logo } from '@/components/logo';
@@ -29,14 +29,19 @@ export default function LoginPage() {
     setNeedsVerification(false);
     try {
       const result = await api.login({ email, password });
+      // A platform-only operator (no membership — organization null) enters the
+      // SaaS console instead of the org app; the stored session keeps a display
+      // stand-in organization so the shell renders without special cases.
+      const platformOnly = result.organization === null;
       signIn({
         // Identity only: the tokens stayed on the server, inside HttpOnly
         // cookies this code cannot read (ADR-0026).
         user: result.user,
-        organization: result.organization,
+        organization: result.organization ?? PLATFORM_DISPLAY_ORG,
         role: result.role ?? result.memberships[0]?.role ?? '',
+        platformOnly,
       });
-      router.replace('/dashboard');
+      router.replace(loginDestination(platformOnly));
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === 'EMAIL_NOT_VERIFIED') {
         setNeedsVerification(true);

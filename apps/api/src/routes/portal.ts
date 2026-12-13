@@ -16,7 +16,7 @@ import { requirePermission } from '../middleware/rbac.js';
 import { validate } from '../middleware/validate.js';
 import { getPrisma } from '../lib/prisma.js';
 import { pstr, str } from '../lib/query.js';
-import { badRequest, businessRule, notFound, AppError } from '../lib/errors.js';
+import { badRequest, businessRule, notFound, unauthenticated, AppError } from '../lib/errors.js';
 import { isMultipartRequest, parseMultipartUpload } from '../lib/multipart.js';
 import { nextTicketNumber } from './operations.js';
 import { authRateLimiter } from './auth.js';
@@ -177,8 +177,13 @@ portalRouter.post(
 portalRouter.get('/portal/me', requireAuth, requirePermission('portal.use'), async (req, res, next) => {
   try {
     const prisma = getPrisma();
+    // Same guard as portalTenant: a platform-only operator (org: null) has no
+    // tenant identity — reject before the lookup, not with a misleading 404.
+    if (!req.auth?.organizationId) {
+      throw unauthenticated('This session is not scoped to an organization');
+    }
     const tenant = await prisma.tenant.findFirst({
-      where: { userId: req.auth?.userId, organizationId: req.auth?.organizationId, deletedAt: null },
+      where: { userId: req.auth?.userId, organizationId: req.auth.organizationId, deletedAt: null },
       include: { organization: { select: { currency: true } } },
     });
     if (!tenant) throw notFound('Portal account is not linked to a tenant');
@@ -984,10 +989,14 @@ portalRouter.get(
 
 async function portalTenant(
   prisma: ReturnType<typeof getPrisma>,
-  req: { auth?: { userId?: string; organizationId?: string } },
+  req: { auth?: { userId?: string; organizationId?: string | null } },
 ) {
+  // A platform-only operator (org: null) is not a tenant; without this guard
+  // their session would pass the permission bypass and die on a confusing 404.
+  const organizationId = req.auth?.organizationId;
+  if (!organizationId) throw unauthenticated('This session is not scoped to an organization');
   const tenant = await prisma.tenant.findFirst({
-    where: { userId: req.auth?.userId, organizationId: req.auth?.organizationId, deletedAt: null },
+    where: { userId: req.auth?.userId, organizationId, deletedAt: null },
   });
   if (!tenant) throw notFound('Portal account is not linked to a tenant');
   return tenant;

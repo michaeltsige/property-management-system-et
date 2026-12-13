@@ -132,7 +132,8 @@ const PLATFORM_NAV_GROUP: { labelKey: string; items: NavItem[] } = {
   items: [{ href: '/platform', labelKey: 'nav.platform', icon: ShieldSecurity }],
 };
 
-function navGroupsFor(isPlatformAdmin: boolean) {
+function navGroupsFor(isPlatformAdmin: boolean, platformOnly = false) {
+  if (platformOnly) return [PLATFORM_NAV_GROUP];
   return isPlatformAdmin ? [...NAV_GROUPS, PLATFORM_NAV_GROUP] : NAV_GROUPS;
 }
 
@@ -149,6 +150,7 @@ export function activeHrefFor(pathname: string, isPlatformAdmin = false): string
 
 function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
   const { t, session } = usePreferences();
+  const platformOnly = session?.platformOnly === true;
   const isPlatformAdmin = session?.user.isPlatformAdmin === true;
   const activeHref = activeHrefFor(pathname, isPlatformAdmin);
 
@@ -157,8 +159,10 @@ function NavLinks({ pathname, onNavigate }: { pathname: string; onNavigate?: () 
       aria-label={t('nav.menu')}
       className="flex-1 space-y-5 overflow-y-auto py-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
-      <TaskPanel />
-      {navGroupsFor(isPlatformAdmin).map((group) => (
+      {/* The task panel and the property switcher are org-scoped surfaces; a
+          platform-only operator has neither. */}
+      {platformOnly ? null : <TaskPanel />}
+      {navGroupsFor(isPlatformAdmin, platformOnly).map((group) => (
         <div key={group.labelKey}>
           {/* Lowercase quiet group label, per the reference rail: hierarchy via
               size and tone, not caps. */}
@@ -200,6 +204,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { session, t, calendar, language, signOut, ready } = usePreferences();
   const [menuOpen, setMenuOpen] = useState(false);
+  const platformOnly = session?.platformOnly === true;
 
   // A signed-out visitor never sees organization data, and the staff shell is
   // staff-only: a tenant session lands here only by typing a staff URL, and it
@@ -310,15 +315,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </span>
             </DropdownMenu.Label>
             <DropdownMenu.Separator className="my-1 h-px bg-wash-strong" />
-            <DropdownMenu.Item asChild>
-              <Link
-                href="/organization"
-                className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-body outline-none transition-colors hover:bg-wash-strong focus:bg-wash-strong"
-              >
-                <Setting2 className="h-4 w-4 text-muted" aria-hidden="true" />
-                {t('nav.organization')}
-              </Link>
-            </DropdownMenu.Item>
+            {/* Organization settings are an org-scoped surface — a platform-only
+                operator has no organization to configure. */}
+            {platformOnly ? null : (
+              <DropdownMenu.Item asChild>
+                <Link
+                  href="/organization"
+                  className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-body outline-none transition-colors hover:bg-wash-strong focus:bg-wash-strong"
+                >
+                  <Setting2 className="h-4 w-4 text-muted" aria-hidden="true" />
+                  {t('nav.organization')}
+                </Link>
+              </DropdownMenu.Item>
+            )}
             <DropdownMenu.Item
               onSelect={() => {
                 void handleSignOut();
@@ -349,9 +358,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           workspace → navigation → account. */}
       <aside className="hidden h-full w-72 shrink-0 flex-col bg-ink-900 dark:border-r dark:border-white/[0.06] lg:flex">
         <div className="flex items-center gap-2.5 border-b border-white/10 px-4 py-3.5">{brand}</div>
-        <div className="border-b border-white/10 px-3 py-3">
-          <PropertySwitcher id="sidebar-property-context" />
-        </div>
+        {/* The property scope reframes every org list — meaningless without an
+            organization, so a platform-only operator does not see it. */}
+        {platformOnly ? null : (
+          <div className="border-b border-white/10 px-3 py-3">
+            <PropertySwitcher id="sidebar-property-context" />
+          </div>
+        )}
         <NavLinks pathname={pathname} />
         <div className="border-t border-white/10 p-3">{accountCard()}</div>
       </aside>
@@ -378,9 +391,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             <NavLinks pathname={pathname} onNavigate={() => setMenuOpen(false)} />
 
-            <div className="border-t border-white/10 px-3 py-3">
-              <PropertySwitcher id="drawer-property-context" />
-            </div>
+            {platformOnly ? null : (
+              <div className="border-t border-white/10 px-3 py-3">
+                <PropertySwitcher id="drawer-property-context" />
+              </div>
+            )}
             <div className="border-t border-white/10 p-3">{accountCard()}</div>
           </Dialog.Content>
         </Dialog.Portal>
@@ -403,7 +418,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Button>
           <span className="truncate text-sm font-semibold text-strong lg:hidden">{t('app.name')}</span>
           <div className="flex min-w-0 flex-1 justify-center md:px-6">
-            <GlobalSearch />
+            {/* Global search walks the org's portfolio — hidden for platform-only. */}
+            {platformOnly ? null : <GlobalSearch />}
           </div>
           <ThemeToggle />
         </header>

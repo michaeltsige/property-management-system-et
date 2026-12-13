@@ -89,6 +89,27 @@ export interface StoredSession {
     language: LanguageCode;
   };
   role: string;
+  /** True when the session carries `org: null` — a platform-only operator. */
+  platformOnly?: boolean;
+}
+
+/**
+ * Display stand-in for a platform-only session: the shell needs an
+ * organization-shaped object to render, but the operator belongs to none.
+ * Identity only — it grants nothing the cookies do not.
+ */
+export const PLATFORM_DISPLAY_ORG = {
+  id: '',
+  name: 'Rentalo Platform',
+  slug: 'platform',
+  currency: 'ETB',
+  calendar: 'ethiopian',
+  language: 'en',
+} as const satisfies StoredSession['organization'];
+
+/** Where a fresh login lands: platform-only operators go to the console. */
+export function loginDestination(platformOnly: boolean): '/platform' | '/dashboard' {
+  return platformOnly ? '/platform' : '/dashboard';
 }
 
 const STORAGE_KEY = 'pms.session.v1';
@@ -138,6 +159,7 @@ export function loadSession(): StoredSession | null {
       user: parsed.user as StoredSession['user'],
       organization: parsed.organization as StoredSession['organization'],
       role: typeof parsed.role === 'string' ? parsed.role : '',
+      platformOnly: parsed.platformOnly === true,
     };
   } catch {
     return null;
@@ -291,7 +313,8 @@ export const api = {
   login: (body: { email: string; password: string }) =>
     apiFetch<{
       user: StoredSession['user'];
-      organization: StoredSession['organization'];
+      /** null for a platform-only operator (no organization membership). */
+      organization: StoredSession['organization'] | null;
       /** The role this session acts as. */
       role: string;
       /** Every organization the user can switch to. */
