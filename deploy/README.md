@@ -126,6 +126,26 @@ To wipe and re-seed later: `docker compose ... down` (keep the volume!),
 `docker volume rm pms_pms-db-data`, `up -d`, seed again. `pms_` is the
 compose project name prefix.
 
+### 3a. Bootstrap platform admins and the demo phone (first deploy)
+
+One command, idempotent — it creates the two operator accounts, wires the demo
+tenant's portal to the SMSEthiopia-whitelisted number and gives the demo
+organization a Growth subscription:
+
+```bash
+docker compose -f deploy/docker-compose.prod.yml run --rm \
+  -e SEED_DEMO_PHONE=+251900644465 \
+  migrate sh -c "tsx prisma/seed.ts && tsx prisma/seed-prod.ts"
+```
+
+Environment it reads: `SEED_DEMO_PHONE` (the SMSEthiopia-whitelisted number),
+`SEED_PLATFORM_ADMIN_EMAILS` (defaults to the two operator addresses) and the
+optional `SEED_PLATFORM_ADMIN_PASSWORD` — without it, each new administrator
+gets a generated password printed **once** in the command output; change it at
+first sign-in. Safe to re-run: existing accounts are never re-written (only the
+platform flag is ensured), and the password is printed only for accounts
+created in that run.
+
 ## 4. nginx + TLS
 
 ```bash
