@@ -8,6 +8,12 @@ overrides:
   postcss@<8.5.23: ^8.5.23
   deepmerge-ts@<8.0.0: ^8.0.0
   vitest>tinypool: 2.1.2
+  # GHSA-ghv9-86vm-4v8m (critical): cross-spawn command injection via batch
+  # files, fixed in 7.1.0. Scoped to the vulnerable 7.0.x range only, so
+  # eslint's own ^7 range keeps resolving normally and a future 8.x can
+  # never be forced by this override. Pinned exact: overrides replace the
+  # requested range entirely, and ">=7.1.0" would drift across majors.
+  cross-spawn@>=7.0.0 <7.1.0: 7.1.2
 
 # pnpm 10 does not run dependency install/postinstall scripts unless they are
 # allowlisted here. This is the exact set the stack relied on under pnpm 9:
