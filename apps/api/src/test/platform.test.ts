@@ -253,7 +253,11 @@ describe('subscription and unit cap', () => {
       .send({
         unitId: unit.id,
         tenantId: tenant.id,
-        startDate: '2026-01-01',
+        // Civil dates are objects (year/month/day/calendar) — a bare "YYYY-MM-DD"
+        // string fails createLeaseSchema at the edge (this test once did).
+        startDate: { year: 2026, month: 1, day: 1, calendar: 'gregorian' },
+        // The units list only carries ACTIVE leases; the schema default is 'draft'.
+        status: 'active',
         rentAmount: { amountMinor: 500000, currency: 'ETB' },
       })
       .expect(201);

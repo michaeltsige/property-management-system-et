@@ -126,11 +126,15 @@ To wipe and re-seed later: `docker compose ... down` (keep the volume!),
 `docker volume rm pms_pms-db-data`, `up -d`, seed again. `pms_` is the
 compose project name prefix.
 
-### 3a. Bootstrap platform admins and the demo phone (first deploy)
+### 3a. Bootstrap the operator workspace and the demo org (first deploy)
 
-One command, idempotent — it creates the two operator accounts, wires the demo
-tenant's portal to the SMSEthiopia-whitelisted number and gives the demo
-organization a Growth subscription:
+One command, idempotent — it creates the two operator accounts inside the
+operator's own organization ("Rentalo HQ" by default; kept separate from the
+demo organization, which the same command loads), attaches both as owners so
+operator sign-in lands in the organization app with the Platform group in the
+nav rail, wires the demo tenant's portal to the SMSEthiopia-whitelisted
+number, and gives both organizations a Growth subscription (the operator org
+is internal and priced null, so console MRR counts only real customers):
 
 ```bash
 docker compose -f deploy/docker-compose.prod.yml run --rm \
@@ -139,12 +143,16 @@ docker compose -f deploy/docker-compose.prod.yml run --rm \
 ```
 
 Environment it reads: `SEED_DEMO_PHONE` (the SMSEthiopia-whitelisted number),
-`SEED_PLATFORM_ADMIN_EMAILS` (defaults to the two operator addresses) and the
+`SEED_PLATFORM_ADMIN_EMAILS` (defaults to the two operator addresses), the
 optional `SEED_PLATFORM_ADMIN_PASSWORD` — without it, each new administrator
 gets a generated password printed **once** in the command output; change it at
-first sign-in. Safe to re-run: existing accounts are never re-written (only the
-platform flag is ensured), and the password is printed only for accounts
-created in that run.
+first sign-in — and `SEED_OWNER_ORG_NAME` / `SEED_OWNER_ORG_SLUG` (defaults:
+"Rentalo HQ" / `rentalo-hq`). Safe to re-run: existing accounts, their
+passwords and the operator organization are never re-written (only the
+platform flag is ensured and missing memberships are attached), and the
+password is printed only for accounts created in that run. An operator account
+that already belongs to another organization is left exactly where it is —
+one account, one organization.
 
 ## 4. nginx + TLS
 
