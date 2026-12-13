@@ -12,12 +12,15 @@
 #   - rolls back to the previous images if the health check never passes.
 # A rollback does NOT undo database migrations — keep migrations additive.
 #
-# The remote script is shipped as a FILE (scp) and run with `bash <file>`.
-# Never pipe it through ssh's stdin heredoc: on 2026-12-13 the heredoc version
-# truncated mid-flight on its first two real runs — the remote bash saw EOF right
-# after `echo "deploying"`, exited 0, and the jobs reported success while nothing
-# was built. scp checksums the transfer, the size gate below turns a truncated
-# local heredoc into a loud failure, and `</dev/null` keeps stdin out of play.
+# The remote script ships base64-encoded INSIDE the ssh command line and is
+# decoded to a file on the VPS. Two other transports died on this box
+# (2026-12-13): the ssh-stdin heredoc truncated at ~250 of 1,516 bytes (the
+# remote bash saw EOF, exited 0, and the job lied "success"), and scp stalled
+# ~2m16s then "Connection closed". The exec-request channel — the command
+# string itself — is the only path proven to work end-to-end, so the payload
+# rides it. base64 has no shell-special characters, the local byte-count gate
+# turns a truncated heredoc into a loud failure, and `</dev/null` plus
+# ServerAliveInterval keep stdin and dead connections out of play.
 #
 # Secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY (private OpenSSH key, full text),
 #          VPS_KNOWN_HOSTS (the ssh-keyscan line for the host).
@@ -125,14 +128,17 @@ jobs:
 
           bytes=$(wc -c < "$REMOTE_SCRIPT")
           echo "remote script: ${bytes} bytes (full script is ~1.7 KB)"
-          # The 2026-12-13 bug: a truncated heredoc deployed nothing while the
-          # job still reported success. Gate on the byte count and on the last
-          # line being present, so truncation anywhere fails loudly here.
+          # A truncated heredoc once deployed nothing while the job still
+          # reported success. Gate on the byte count and the last line, so
+          # truncation anywhere fails loudly here, before anything ships.
           test "$bytes" -ge 1400
           grep -qx 'rm -f -- "$0"' "$REMOTE_SCRIPT"
 
-          scp -q -i ~/.ssh/vps_key -P "${VPS_PORT}" -o StrictHostKeyChecking=yes \
-            "$REMOTE_SCRIPT" "${VPS_USER}@${VPS_HOST}:pms-deploy.sh"
+          # Ship the script base64-encoded inside the ssh command line: the
+          # exec-request channel is the only transport proven to reach this
+          # VPS (both the stdin heredoc and scp died mid-flight, 2026-12-13).
+          B64=$(base64 -w0 < "$REMOTE_SCRIPT")
           ssh -i ~/.ssh/vps_key -p "${VPS_PORT}" -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=30 \
             "${VPS_USER}@${VPS_HOST}" \
-            "REPO_DIR='${REPO_DIR}' SHA='${SHA}' bash ~/pms-deploy.sh" < /dev/null
+            "export REPO_DIR='${REPO_DIR}' SHA='${SHA}' && printf '%s' '${B64}' | base64 -d > ~/pms-deploy.sh && bash ~/pms-deploy.sh" < /dev/null

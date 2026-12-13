@@ -282,16 +282,18 @@ on a 1 GB box make sure swap exists (§ "Building on a small VPS"), or switch
 to docker-save/-load shipping.
 
 **Trust a green deploy only after reading its log.** The remote script ships
-as a *file* (`scp` + `bash ~/pms-deploy.sh`), never through an ssh stdin
-heredoc: on 2026-12-13 the heredoc version truncated mid-flight on its first
-two real runs — the remote bash executed only through `echo "deploying"`,
-exited 0, and both jobs reported *success* while no image was ever built (the
-VPS kept running the old stack for hours until the mismatch was noticed).
-The step now prints `remote script: <n> bytes` (the full script is ~1.7 KB;
-the step fails if it materializes short) and the run must end with a
-`docker compose ps` table in the log. A real deploy takes **minutes** (the
-Docker builds); a deploy that finishes in seconds has not deployed anything —
-compare the image age on the VPS with `docker images --format '{{.Repository}} {{.CreatedAt}}' | grep pms-`.
+base64-encoded inside the ssh command line (the exec-request channel) and is
+decoded to `~/pms-deploy.sh` on the VPS — never through an ssh stdin heredoc
+or scp, both of which died mid-flight on this box on 2026-12-13: the heredoc
+truncated at ~250 of 1,516 bytes, the remote bash executed only through
+`echo "deploying"`, exited 0, and both jobs reported *success* while no image
+was ever built; scp then stalled ~2m16s and hit "Connection closed". The step
+now prints `remote script: <n> bytes` (the full script is ~1.7 KB; the step
+fails if it materializes short) and the run must end with a `docker compose ps`
+table in the log. A real deploy takes **minutes** (the Docker builds); a
+deploy that finishes in seconds has not deployed anything — compare the
+image age on the VPS with
+`docker images --format '{{.Repository}} {{.CreatedAt}}' | grep pms-`.
 
 ## File storage — how it works
 
