@@ -3,21 +3,29 @@
 /**
  * The public marketing page — what an anonymous visitor sees at `/`.
  *
- * Structure: hero over the Addis photo (the same image the sign-in screen
- * uses, so the front door and the app feel like one product), feature grid,
- * the "local by construction" band, a 3-step onboarding story, pricing, FAQ,
- * CTA and footer. The pricing tiers read from `PLAN_DEFS` (names, unit
- * allowances) but show no fixed prices — every plan card carries the same
- * "Contact us" CTA, and the fourth card is the Custom/Enterprise track
- * (owner decision). Signed-in visitors never see this page: the root route
- * bounces them to the app or the platform console.
+ * Design: an editorial "book of record", not a SaaS template (owner rule: no
+ * vibecoded look). The product literally keeps ledgers, so the page borrows
+ * the furniture of one — a letterhead rule, a mono microline masthead, a lead
+ * photo set like a front-page figure with a caption, ruled spec rows instead
+ * of icon-card grids, tabular figures for every number, and a colophon
+ * footer. The signature exhibit is the billing calendar itself: all thirteen
+ * Ethiopian months, names in Ge'ez script straight from `@pms/calendar`
+ * (single source of truth — never transliterated, per the standing rule),
+ * with their day counts, Pagume picked out in gold. No gradients, no glass,
+ * no pill badges, no "most popular" ribbons, one primary action per screen;
+ * everything sits on the app's own depth tokens so light and dark both read
+ * as the same product the sign-in screen belongs to. Signed-in visitors never
+ * see this page: the root route bounces them to the app or the platform
+ * console.
  */
 
 import Link from 'next/link';
 
+import { ETHIOPIAN_MONTH_NAMES } from '@pms/calendar';
+import { PLAN_DEFS, type PlanId } from '@pms/shared';
+
 import {
   Building3,
-  Global,
   Notification,
   Profile2User,
   ReceiptItem,
@@ -28,15 +36,35 @@ import {
 } from '@/components/icons';
 import { Logo } from '@/components/logo';
 import { Button } from '@/components/ui';
-import { PLAN_DEFS, type PlanId } from '@pms/shared';
+import { cn } from '@/lib/utils';
 
 const CONTACT_EMAIL = 'michaeltsige11@gmail.com';
 
+/** The billing calendar exhibit: 12×30 days + Pagume (5–6). */
+const MONTHS = ETHIOPIAN_MONTH_NAMES.am;
+
 /** Unit allowance is tier structure, not a price — safe to show. */
-function unitAllowance(plan: PlanId): string {
+function unitLimitFigure(plan: PlanId): string {
   const limit = PLAN_DEFS[plan].unitLimit;
-  return limit === null ? 'Unlimited units' : `Up to ${limit} units`;
+  return limit === null ? 'Unlimited' : String(limit);
 }
+
+/**
+ * The ruled index under the hero. Every figure is a product fact checkable in
+ * this repo: 13 billing months (packages/calendar), four interface languages
+ * (packages/i18n), the Trial allowance (PLAN_DEFS), three payment rails
+ * (telebirr, Chapa, CBE birr). Nothing invented.
+ */
+const INDEX_ROWS = [
+  { label: 'Billing calendar', figure: '13', note: 'months — Pagume included' },
+  { label: 'Interface languages', figure: '4', note: 'English, Amharic, Afaan Oromoo, Tigrinya' },
+  {
+    label: 'Trial plan',
+    figure: String(PLAN_DEFS.trial.unitLimit),
+    note: 'units free — no card required',
+  },
+  { label: 'Payment rails', figure: '3', note: 'telebirr, Chapa, CBE birr' },
+] as const;
 
 const FEATURE_CARDS = [
   {
@@ -93,37 +121,46 @@ const ONBOARDING_STEPS = [
   },
 ] as const;
 
-const PLAN_CARDS: { plan: PlanId; blurb: string; bullets: readonly string[] }[] = [
-  {
-    plan: 'starter',
-    blurb: 'For a first building or a handful of units.',
-    bullets: ['Properties, units, tenants and leases', 'Charges, payments and receipts', 'Tenant portal with OTP login'],
-  },
-  {
-    plan: 'growth',
-    blurb: 'For a portfolio that needs the reports to work.',
-    bullets: [
-      'Everything in Starter',
-      'Reports: collections, arrears aging, occupancy',
-      'Notices and SMS in four languages',
-      'Team roles: owner, manager, accountant',
-    ],
-  },
-  {
-    plan: 'scale',
-    blurb: 'For property management companies.',
-    bullets: ['Everything in Growth', 'Unlimited units and properties', 'CSV import for the whole portfolio', 'Priority support'],
-  },
+/**
+ * The tariff sheet. Rows carry the same allowances and feature steps the plan
+ * cards always stated — no prices (figures are agreed at sign-up, per the
+ * owner decision). `true` renders the included tick; strings render verbatim.
+ */
+const PLAN_COLUMNS: { plan: PlanId | 'custom'; label: string }[] = [
+  { plan: 'trial', label: 'Trial' },
+  { plan: 'starter', label: 'Starter' },
+  { plan: 'growth', label: 'Growth' },
+  { plan: 'scale', label: 'Scale' },
+  { plan: 'custom', label: 'Custom & Enterprise' },
 ];
 
-const CUSTOM_CARD = {
-  blurb: 'For portfolios and companies with their own terms.',
-  bullets: [
-    'Custom onboarding and data migration',
-    'Tailored invoicing and billing cycle',
-    'Integrations and service-level agreement',
-  ],
-} as const;
+type PlanCell = boolean | string;
+const INCLUDED = true;
+const OFF = '—';
+
+const PLAN_ROWS: { label: string; cells: PlanCell[] }[] = [
+  {
+    label: 'Units included',
+    cells: [
+      unitLimitFigure('trial'),
+      unitLimitFigure('starter'),
+      unitLimitFigure('growth'),
+      unitLimitFigure('scale'),
+      'Your terms',
+    ],
+  },
+  { label: 'Properties, units, tenants and leases', cells: [INCLUDED, INCLUDED, INCLUDED, INCLUDED, OFF] },
+  { label: 'Charges, payments and receipts', cells: [INCLUDED, INCLUDED, INCLUDED, INCLUDED, OFF] },
+  { label: 'Tenant portal with OTP login', cells: [INCLUDED, INCLUDED, INCLUDED, INCLUDED, OFF] },
+  { label: 'Reports: collections, arrears aging, occupancy', cells: [OFF, OFF, INCLUDED, INCLUDED, OFF] },
+  { label: 'Notices and SMS in four languages', cells: [OFF, OFF, INCLUDED, INCLUDED, OFF] },
+  { label: 'Team roles: owner, manager, accountant', cells: [OFF, OFF, INCLUDED, INCLUDED, OFF] },
+  { label: 'CSV import for the whole portfolio', cells: [OFF, OFF, OFF, INCLUDED, OFF] },
+  { label: 'Priority support', cells: [OFF, OFF, OFF, INCLUDED, OFF] },
+  { label: 'Custom onboarding and data migration', cells: [OFF, OFF, OFF, OFF, INCLUDED] },
+  { label: 'Tailored invoicing and billing cycle', cells: [OFF, OFF, OFF, OFF, INCLUDED] },
+  { label: 'Integrations and service-level agreement', cells: [OFF, OFF, OFF, OFF, INCLUDED] },
+];
 
 const FAQ_ITEMS = [
   {
@@ -148,297 +185,456 @@ const FAQ_ITEMS = [
   },
 ] as const;
 
-function SectionHeading({ kicker, title, body }: { kicker: string; title: string; body?: string }) {
+/** One month row of the calendar exhibit. */
+function MonthRow({ name, index }: { name: string; index: number }) {
+  const isPagume = index === 12;
   return (
-    <div className="mx-auto max-w-2xl text-center">
-      <p className="text-xs font-semibold uppercase tracking-widest text-brand-700 dark:text-brand-300">{kicker}</p>
-      <h2 className="mt-2 text-balance text-3xl font-semibold tracking-tight text-strong sm:text-4xl">{title}</h2>
-      {body ? <p className="mt-3 text-pretty text-base text-muted">{body}</p> : null}
-    </div>
+    <li
+      className={cn(
+        'flex items-baseline justify-between gap-3 border-b py-2',
+        isPagume ? 'border-gold-500/40' : 'border-white/10',
+      )}
+    >
+      <span className="flex items-baseline gap-3">
+        <span className={cn('tabular font-mono text-[10px]', isPagume ? 'text-gold-400/70' : 'text-white/55')}>
+          {String(index + 1).padStart(2, '0')}
+        </span>
+        <span className={cn('text-sm', isPagume ? 'text-gold-400' : 'text-white/90')} lang="am">
+          {name}
+        </span>
+      </span>
+      <span className={cn('tabular font-mono text-[10px]', isPagume ? 'text-gold-400' : 'text-white/55')}>
+        {isPagume ? '5–6 days' : '30 days'}
+      </span>
+    </li>
+  );
+}
+
+/** The numbered mono kicker that opens every section — the page's one label voice. */
+function Kicker({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <p
+      className={cn(
+        'font-mono text-[11px] font-medium uppercase tracking-[0.22em] text-brand-700 dark:text-brand-300',
+        className,
+      )}
+    >
+      {children}
+    </p>
   );
 }
 
 export function LandingPage() {
   const contactHref = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Rentalo plan enquiry')}`;
+  const year = new Date().getFullYear();
 
   return (
     <div className="min-h-screen bg-canvas text-body">
-      {/* Sticky header */}
-      <header className="sticky top-0 z-40 border-b border-line bg-canvas/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2.5" aria-label="Rentalo home">
-            <Logo size={36} />
-            <span className="text-lg font-semibold tracking-tight text-strong">Rentalo</span>
-          </Link>
-          <nav className="hidden items-center gap-6 text-sm text-muted md:flex" aria-label="Marketing">
-            <a href="#features" className="transition-colors hover:text-body">Features</a>
-            <a href="#local" className="transition-colors hover:text-body">Built for Ethiopia</a>
-            <a href="#pricing" className="transition-colors hover:text-body">Plans</a>
-            <a href="#faq" className="transition-colors hover:text-body">FAQ</a>
-          </nav>
-          <div className="flex items-center gap-2">
-            <Button asChild variant="ghost">
-              <Link href="/login">Sign in</Link>
-            </Button>
-            <Button asChild>
-              <Link href="/register">Get started</Link>
-            </Button>
+      {/* Letterhead rule — the page opens like a printed document. */}
+      <div aria-hidden="true" className="border-t-[3px] border-brand-700 dark:border-brand-600" />
+
+      {/* Masthead: a mono microline over the brand row — no glass, no blur. */}
+      <header>
+        <div className="border-b border-line">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-1.5 sm:px-6">
+            <p className="truncate font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-soft">
+              Property management for Ethiopian landlords
+            </p>
+            <p className="hidden shrink-0 font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-soft sm:block">
+              Addis Ababa, Ethiopia
+            </p>
+          </div>
+        </div>
+        <div className="border-b border-edge">
+          <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+            <Link href="/" className="flex items-center gap-2.5" aria-label="Rentalo home">
+              <Logo size={32} />
+              <span className="text-lg font-extrabold tracking-tight text-strong">Rentalo</span>
+            </Link>
+            <nav
+              aria-label="Marketing"
+              className="hidden items-center gap-6 text-sm text-body underline-offset-4 hover:underline md:flex"
+            >
+              <a href="#features" className="transition-colors hover:text-strong hover:underline">Features</a>
+              <a href="#local" className="transition-colors hover:text-strong hover:underline">Built for Ethiopia</a>
+              <a href="#pricing" className="transition-colors hover:text-strong hover:underline">Plans</a>
+              <a href="#faq" className="transition-colors hover:text-strong hover:underline">FAQ</a>
+            </nav>
+            <div className="flex shrink-0 items-center gap-3">
+              <Link
+                href="/login"
+                className="text-sm font-medium text-body underline-offset-4 transition-colors hover:text-strong hover:underline"
+              >
+                Sign in
+              </Link>
+              <Button asChild>
+                <Link href="/register">Get started</Link>
+              </Button>
+            </div>
           </div>
         </div>
       </header>
 
-      {/* Hero over the Addis photo — the same image as the sign-in screen. */}
-      <section className="relative isolate overflow-hidden">
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 -z-10 bg-cover bg-center"
-          style={{ backgroundImage: "url('/images/login-hero.jpg')" }}
-        />
-        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-ink-950/75" />
-        <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 sm:py-28 lg:py-32">
-          <div className="max-w-3xl">
-            <p className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-white/90">
-              <Global className="h-3.5 w-3.5" aria-hidden="true" />
-              Property management, made in Addis Ababa
-            </p>
-            <h1 className="mt-5 text-balance text-4xl font-semibold tracking-tight text-white sm:text-5xl">
-              Run your rentals like a business — in the calendar your tenants live by.
-            </h1>
-            <p className="mt-5 max-w-2xl text-pretty text-lg leading-relaxed text-white/80">
-              Rentalo keeps properties, tenants, leases, charges and payments in one place — with the Ethiopian
-              calendar, four languages, and the telebirr and Chapa rails Ethiopia actually uses.
-            </p>
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Button asChild size="lg">
-                <Link href="/register">Create your organization</Link>
-              </Button>
-              <Button
-                asChild
-                size="lg"
-                variant="outline"
-                className="border-white/60 bg-white/10 text-white hover:bg-white/20 hover:text-white"
-              >
-                <Link href="/login">Sign in</Link>
-              </Button>
-              <Button asChild size="lg" variant="gold">
-                <Link href="/portal/login">Tenant portal</Link>
-              </Button>
-            </div>
-            <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/70">
-              {['Ethiopian + Gregorian calendars', 'English · አማርኛ · Afaan Oromoo · ትግርኛ', 'Chapa · telebirr · CBE'].map(
-                (chip) => (
-                  <li key={chip} className="flex items-center gap-1.5">
-                    <Tick className="h-4 w-4 text-brand-300" aria-hidden="true" />
-                    {chip}
-                  </li>
-                ),
-              )}
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      {/* Feature grid */}
-      <section id="features" className="mx-auto max-w-6xl px-4 py-20 sm:px-6" aria-labelledby="features-heading">
-        <SectionHeading
-          kicker="Features"
-          title="Everything a landlord actually does, in one system"
-          body="From the first vacant unit to the last receipt of the month — no spreadsheet archaeology."
-        />
-        <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURE_CARDS.map((card) => (
-            <article
-              key={card.title}
-              className="rounded-2xl border border-line bg-surface p-6 shadow-sm transition-shadow hover:shadow-float"
-            >
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-200">
-                <card.icon className="h-6 w-6" aria-hidden="true" />
-              </span>
-              <h3 className="mt-4 text-base font-semibold text-strong">{card.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted">{card.body}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-
-      {/* Local by construction */}
-      <section id="local" className="bg-ink-900 py-20" aria-labelledby="local-heading">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="mx-auto max-w-2xl text-center">
-            <p className="text-xs font-semibold uppercase tracking-widest text-brand-300">Built for Ethiopia</p>
-            <h2 id="local-heading" className="mt-2 text-balance text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-              Local by construction, not by translation
-            </h2>
-            <p className="mt-3 text-pretty text-base text-white/70">
-              Ethiopian-first decisions are in the data model, not a language pack bolted on later.
-            </p>
-          </div>
-          <ul className="mt-12 grid gap-5 sm:grid-cols-2">
-            {LOCAL_POINTS.map((point) => (
-              <li
-                key={point}
-                className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-white/85"
-              >
-                <Tick className="mt-0.5 h-5 w-5 shrink-0 text-brand-300" aria-hidden="true" />
-                <span className="text-sm leading-relaxed">{point}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      {/* Onboarding in three steps */}
-      <section className="mx-auto max-w-6xl px-4 py-20 sm:px-6" aria-labelledby="onboarding-heading">
-        <SectionHeading
-          kicker="Getting started"
-          title="From sign-up to first rent collected in three steps"
-        />
-        <ol className="mt-12 grid gap-5 md:grid-cols-3">
-          {ONBOARDING_STEPS.map((step, index) => (
-            <li key={step.title} className="rounded-2xl border border-line bg-surface p-6">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-600 text-sm font-semibold text-white">
-                {index + 1}
-              </span>
-              <h3 className="mt-4 text-base font-semibold text-strong">{step.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted">{step.body}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      {/* Pricing */}
-      <section id="pricing" className="bg-wash/60 py-20 dark:bg-ink-950/40" aria-labelledby="pricing-heading">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <SectionHeading
-            kicker="Plans"
-            title="A tier for every size of portfolio"
-            body="Every plan carries the whole product — tiers only set how many units you run. Talk to us and we set the monthly figure with you."
-          />
-
-          {/* The Trial plan is a free banner, not a card. */}
-          <p className="mx-auto mt-8 flex max-w-2xl items-center justify-center gap-2 rounded-full border border-brand-200 bg-brand-50 px-4 py-2.5 text-center text-sm font-medium text-brand-800 dark:border-brand-900/60 dark:bg-brand-900/30 dark:text-brand-100">
-            <ShieldSecurity className="h-4 w-4 shrink-0" aria-hidden="true" />
-            Start free on the Trial plan — up to {PLAN_DEFS.trial.unitLimit} units, no card required.
+      <main>
+        {/* Hero: the front page — headline, one primary action, then the
+            Addis photo set as a lead figure with a caption. */}
+        <section className="mx-auto max-w-6xl px-4 pt-14 sm:px-6 sm:pt-20 lg:pt-24">
+          <Kicker>Property management · Addis Ababa</Kicker>
+          <h1 className="mt-6 max-w-5xl text-balance text-4xl font-extrabold leading-[1.04] tracking-tighter text-strong sm:text-6xl lg:text-[4.25rem]">
+            Run your rentals like a business,{' '}
+            <span className="text-brand-700 dark:text-brand-300">in the calendar your tenants live by.</span>
+          </h1>
+          <p className="mt-6 max-w-2xl text-pretty text-base leading-relaxed text-body sm:text-lg">
+            Rentalo keeps properties, tenants, leases, charges and payments in one place — with the Ethiopian
+            calendar, four languages, and the telebirr and Chapa rails Ethiopia actually uses.
           </p>
+          <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <Button asChild size="lg">
+              <Link href="/register">Create your organization</Link>
+            </Button>
+            <Link
+              href="/login"
+              className="text-sm font-medium text-body underline-offset-4 transition-colors hover:text-strong hover:underline"
+            >
+              Staff sign in
+            </Link>
+            <Link
+              href="/portal/login"
+              className="text-sm font-medium text-body underline-offset-4 transition-colors hover:text-strong hover:underline"
+            >
+              Tenant portal
+            </Link>
+          </div>
 
-          <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
-            {PLAN_CARDS.map(({ plan, blurb, bullets }) => {
-              const isGrowth = plan === 'growth';
-              return (
-                <article
-                  key={plan}
-                  className={
-                    isGrowth
-                      ? 'relative flex flex-col rounded-2xl border-2 border-gold-500 bg-surface p-6 shadow-float'
-                      : 'flex flex-col rounded-2xl border border-line bg-surface p-6'
-                  }
+          <figure className="mt-14">
+            <div
+              role="img"
+              aria-label="Crowds along a lakeside promenade at dusk, a tall fountain and the Addis Ababa skyline behind"
+              className="aspect-[16/9] rounded-lg border border-edge bg-cover bg-center shadow-card sm:aspect-[21/9]"
+              style={{ backgroundImage: "url('/images/login-hero.jpg')" }}
+            />
+            <figcaption className="mt-3 flex items-baseline justify-between gap-4 font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-soft">
+              <span>Addis Ababa — Rentalo is built here</span>
+              <span aria-hidden="true">Fig. 01</span>
+            </figcaption>
+          </figure>
+
+          {/* The ruled index: hard figures from the product, ledger-style. */}
+          <dl className="mt-10 grid grid-cols-2 border-y border-edge lg:grid-cols-4">
+            {INDEX_ROWS.map((row) => (
+              <div key={row.label} className="py-6 lg:border-r lg:border-edge lg:px-6 lg:py-7 lg:last:border-r-0 lg:last:pr-0 lg:first:pl-0">
+                <dt className="font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-soft">
+                  {row.label}
+                </dt>
+                <dd className="mt-3">
+                  <span className="tabular block text-4xl font-extralight leading-none text-strong sm:text-5xl">
+                    {row.figure}
+                  </span>
+                  <span className="mt-2 block max-w-[14rem] text-xs leading-snug text-muted sm:text-sm">
+                    {row.note}
+                  </span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        {/* Features as a ruled spec sheet — no icon-card grid. */}
+        <section id="features" aria-labelledby="features-heading" className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
+          <div className="grid gap-10 lg:grid-cols-12 lg:gap-8">
+            <header className="lg:col-span-4">
+              <Kicker>01 — The product</Kicker>
+              <h2
+                id="features-heading"
+                className="mt-3 text-balance text-2xl font-bold tracking-tight text-strong sm:text-3xl"
+              >
+                Everything a landlord actually does
+              </h2>
+              <p className="mt-3 text-pretty text-sm leading-relaxed text-muted">
+                From the first vacant unit to the last receipt of the month.
+              </p>
+            </header>
+            <ol className="border-t border-edge lg:col-span-8">
+              {FEATURE_CARDS.map((card, index) => (
+                <li
+                  key={card.title}
+                  className="grid gap-1.5 border-b border-line py-5 sm:grid-cols-[11rem_1fr] sm:gap-6"
                 >
-                  {isGrowth ? (
-                    <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-gold-500 px-3 py-0.5 text-xs font-semibold text-ink-950">
-                      Most popular
-                    </span>
-                  ) : null}
-                  <h3 className="text-lg font-semibold text-strong">{PLAN_DEFS[plan].label}</h3>
-                  <p className="mt-1 text-sm text-muted">{blurb}</p>
-                  <p className="mt-4 text-sm font-medium text-brand-700 dark:text-brand-300">{unitAllowance(plan)}</p>
-                  <ul className="mt-4 flex-1 space-y-2 text-sm text-muted">
-                    {bullets.map((bullet) => (
-                      <li key={bullet} className="flex items-start gap-2">
-                        <Tick className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" aria-hidden="true" />
-                        {bullet}
-                      </li>
-                    ))}
-                  </ul>
-                  <Button asChild variant={isGrowth ? 'gold' : 'secondary'} className="mt-6 w-full">
-                    <a href={contactHref}>Contact us</a>
-                  </Button>
-                </article>
-              );
-            })}
+                  <div className="flex items-start gap-2.5">
+                    <span className="tabular font-mono text-xs text-muted">{String(index + 1).padStart(2, '0')}</span>
+                    <card.icon className="mt-0.5 h-5 w-5 shrink-0 text-brand-600 dark:text-brand-300" aria-hidden="true" />
+                    <h3 className="text-sm font-semibold leading-snug text-strong">{card.title}</h3>
+                  </div>
+                  <p className="text-sm leading-relaxed text-muted">{card.body}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
 
-            {/* The fourth card: Custom & Enterprise. */}
-            <article className="flex flex-col rounded-2xl border border-dashed border-line bg-surface/60 p-6">
-              <h3 className="text-lg font-semibold text-strong">Custom &amp; Enterprise</h3>
-              <p className="mt-1 text-sm text-muted">{CUSTOM_CARD.blurb}</p>
-              <p className="mt-4 text-sm font-medium text-brand-700 dark:text-brand-300">Your terms</p>
-              <ul className="mt-4 flex-1 space-y-2 text-sm text-muted">
-                {CUSTOM_CARD.bullets.map((bullet) => (
-                  <li key={bullet} className="flex items-start gap-2">
-                    <Tick className="mt-0.5 h-4 w-4 shrink-0 text-brand-500" aria-hidden="true" />
-                    {bullet}
+        {/* Built for Ethiopia: the argument in the rail, the evidence — the
+            billing calendar itself — set as one 13-row ledger. */}
+        <section id="local" aria-labelledby="local-heading" className="border-y border-ink-700 bg-ink-900 py-16 sm:py-24">
+          <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-8">
+            <div className="lg:col-span-5">
+              <header>
+                <Kicker className="text-brand-300">02 — Built for Ethiopia</Kicker>
+                <h2
+                  id="local-heading"
+                  className="mt-3 text-balance text-2xl font-bold tracking-tight text-white sm:text-3xl"
+                >
+                  Local by construction, not by translation
+                </h2>
+                <p className="mt-3 text-pretty text-sm leading-relaxed text-white/70">
+                  Ethiopian-first decisions are in the data model, not a language pack bolted on later.
+                </p>
+              </header>
+              <ul className="mt-8">
+                {LOCAL_POINTS.map((point, index) => (
+                  <li key={point} className="grid grid-cols-[2.25rem_1fr] border-t border-white/15 py-4">
+                    <span className="tabular font-mono text-[10px] text-white/55">{String(index + 1).padStart(2, '0')}</span>
+                    <p className="text-sm leading-relaxed text-white/80">{point}</p>
                   </li>
                 ))}
               </ul>
-              <Button asChild className="mt-6 w-full">
-                <a href={contactHref}>Contact us</a>
+            </div>
+            <div className="lg:col-span-7">
+              <figure>
+                <ol className="border-t border-white/20">
+                  {MONTHS.map((name, index) => (
+                    <MonthRow key={name} name={name} index={index} />
+                  ))}
+                </ol>
+                <figcaption className="mt-4 font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-white/50">
+                  The billing calendar — twelve months of thirty days, and Pagume, five or six, to close the year
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </section>
+
+        {/* Getting started: three ledger entries. */}
+        <section aria-labelledby="steps-heading" className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
+          <div className="grid gap-10 lg:grid-cols-12 lg:gap-8">
+            <header className="lg:col-span-4">
+              <Kicker>03 — Getting started</Kicker>
+              <h2
+                id="steps-heading"
+                className="mt-3 text-balance text-2xl font-bold tracking-tight text-strong sm:text-3xl"
+              >
+                From sign-up to first rent collected
+              </h2>
+            </header>
+            <ol className="grid gap-10 border-t-2 border-brand-700 pt-12 sm:grid-cols-3 sm:gap-8 lg:col-span-8 dark:border-brand-500">
+              {ONBOARDING_STEPS.map((step, index) => (
+                <li key={step.title}>
+                  {/* The numeral punches through the chapter rule (the bg-canvas
+                      box masks the line behind the digits). */}
+                  <span
+                    className="tabular -mt-14 inline-block bg-canvas pr-3 text-5xl font-extralight leading-none text-brand-700 dark:text-brand-300"
+                    aria-hidden="true"
+                  >
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <h3 className="mt-4 text-base font-semibold text-strong">{step.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-muted">{step.body}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        {/* Plans as a tariff sheet — every tier, one table, no prices. */}
+        <section id="pricing" aria-labelledby="pricing-heading" className="border-t border-edge bg-wash/60 py-16 dark:bg-ink-950/40 sm:py-24">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <div className="grid gap-10 lg:grid-cols-12 lg:gap-8">
+              <header className="lg:col-span-4">
+                <Kicker>04 — Plans</Kicker>
+                <h2
+                  id="pricing-heading"
+                  className="mt-3 text-balance text-2xl font-bold tracking-tight text-strong sm:text-3xl"
+                >
+                  A tier for every size of portfolio
+                </h2>
+                <p className="mt-3 text-pretty text-sm leading-relaxed text-muted">
+                  Talk to us and we set the monthly figure with you.
+                </p>
+                <Button asChild variant="secondary" className="mt-6">
+                  <a href={contactHref}>Contact us for a quote</a>
+                </Button>
+                <p className="mt-6 flex items-center gap-2 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-brand-700 dark:text-brand-300">
+                  <ShieldSecurity className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  Trial: up to {PLAN_DEFS.trial.unitLimit} units, free, no card
+                </p>
+              </header>
+              <div className="lg:col-span-8">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[42rem] border-collapse text-sm">
+                    <thead>
+                      <tr>
+                        <th
+                          scope="col"
+                          className="border-b-2 border-ink-800 py-3 pr-4 text-left font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-muted dark:border-ink-700"
+                        >
+                          Capability
+                        </th>
+                        {PLAN_COLUMNS.map((column, i) => (
+                          <th
+                            key={column.plan}
+                            scope="col"
+                            className={
+                              i === 2
+                                ? 'w-40 border-b-2 border-ink-800 px-2 py-3 text-center text-sm font-semibold text-strong shadow-[inset_0_-3px_0_0_var(--color-gold-500)] dark:border-ink-700'
+                                : 'w-40 border-b-2 border-ink-800 px-2 py-3 text-center text-sm font-semibold text-strong dark:border-ink-700'
+                            }
+                          >
+                            {column.label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {PLAN_ROWS.map((row) => (
+                        <tr key={row.label}>
+                          <th
+                            scope="row"
+                            className="border-b border-line py-3.5 pr-4 text-left font-medium text-body"
+                          >
+                            {row.label}
+                          </th>
+                          {row.cells.map((cell, i) => (
+                            <td
+                              key={i}
+                              className={
+                                i === 2
+                                  ? 'border-b border-line bg-brand-50/70 px-2 py-3.5 text-center dark:bg-brand-900/30'
+                                  : 'border-b border-line px-2 py-3.5 text-center'
+                              }
+                            >
+                              {cell === INCLUDED ? (
+                                <>
+                                  <Tick
+                                    className="h-4 w-4 text-brand-600 dark:text-brand-300"
+                                    aria-hidden="true"
+                                  />
+                                  <span className="sr-only">Included</span>
+                                </>
+                              ) : (
+                                <span className="tabular text-faint">{cell}</span>
+                              )}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="mt-4 font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-soft">
+                  Billed monthly in ETB, per unit tier — figures agreed at sign-up
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* FAQ as an open Q&A set — every answer visible, no widget chrome. */}
+        <section id="faq" aria-labelledby="faq-heading" className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
+          <div className="grid gap-10 lg:grid-cols-12 lg:gap-8">
+            <header className="lg:col-span-4">
+              <Kicker>05 — Questions</Kicker>
+              <h2
+                id="faq-heading"
+                className="mt-3 text-balance text-2xl font-bold tracking-tight text-strong sm:text-3xl"
+              >
+                Questions landlords actually ask
+              </h2>
+            </header>
+            <dl className="grid gap-x-10 sm:grid-cols-2 lg:col-span-8">
+              {FAQ_ITEMS.map((item, index) => (
+                <div
+                  key={item.q}
+                  className={cn('border-t border-edge py-6', index === FAQ_ITEMS.length - 1 && 'sm:col-span-2')}
+                >
+                  <dt className="flex items-baseline gap-3">
+                    <span className="font-mono text-[11px] font-medium text-brand-700 dark:text-brand-300">
+                      Q{index + 1}
+                    </span>
+                    <span className="text-sm font-semibold text-strong">{item.q}</span>
+                  </dt>
+                  <dd className="mt-2.5 pl-7 text-sm leading-relaxed text-muted">{item.a}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+
+        {/* Close: the last line of the page, quiet, one primary action. */}
+        <section aria-labelledby="cta-heading" className="border-t border-edge">
+          <div className="mx-auto grid max-w-6xl items-baseline gap-8 px-4 py-16 sm:px-6 sm:py-20 lg:grid-cols-12">
+            <div className="lg:col-span-8">
+              <h2
+                id="cta-heading"
+                className="text-balance text-3xl font-extrabold tracking-tight text-strong sm:text-4xl"
+              >
+                Start with the free trial — your first month of paperwork, handled.
+              </h2>
+              <p className="mt-3 max-w-xl text-pretty text-sm leading-relaxed text-muted sm:text-base">
+                Create your organization, add up to ten units, and see charges, payments and reports working
+                end to end.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-4 lg:col-span-4 lg:justify-end">
+              <Button asChild size="lg">
+                <Link href="/register">Create your organization</Link>
               </Button>
-            </article>
+              <Link
+                href="/login"
+                className="text-sm font-medium text-body underline-offset-4 transition-colors hover:text-strong hover:underline"
+              >
+                Sign in
+              </Link>
+            </div>
           </div>
+        </section>
+      </main>
 
-          <p className="mt-6 text-center text-xs text-muted">
-            Billed monthly in ETB, per unit tier. The figures are agreed at sign-up — contact us for a quote.
-          </p>
-        </div>
-      </section>
-
-      {/* FAQ */}
-      <section id="faq" className="mx-auto max-w-3xl px-4 py-20 sm:px-6" aria-labelledby="faq-heading">
-        <SectionHeading kicker="FAQ" title="Questions landlords actually ask" />
-        <div className="mt-10 divide-y divide-line rounded-2xl border border-line bg-surface">
-          {FAQ_ITEMS.map((item) => (
-            <details key={item.q} className="group px-5 py-4">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium text-strong">
-                {item.q}
-                <span className="text-muted transition-transform group-open:rotate-90" aria-hidden="true">
-                  ›
-                </span>
-              </summary>
-              <p className="mt-2.5 text-sm leading-relaxed text-muted">{item.a}</p>
-            </details>
-          ))}
-        </div>
-      </section>
-
-      {/* Final CTA */}
-      <section className="bg-brand-700 py-16" aria-labelledby="cta-heading">
-        <div className="mx-auto max-w-4xl px-4 text-center sm:px-6">
-          <h2 id="cta-heading" className="text-balance text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-            Start with the free trial — your first month of paperwork, handled.
-          </h2>
-          <p className="mx-auto mt-3 max-w-xl text-pretty text-sm text-white/80">
-            Create your organization, add up to ten units, and see charges, payments and reports working end to end.
-          </p>
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-            <Button asChild size="lg" variant="gold">
-              <Link href="/register">Get started</Link>
-            </Button>
-            <Button
-              asChild
-              size="lg"
-              variant="outline"
-              className="border-white/60 bg-white/10 text-white hover:bg-white/20 hover:text-white"
-            >
-              <Link href="/login">Sign in</Link>
-            </Button>
+      {/* Colophon — the footer of a document, not a dark slab. */}
+      <footer className="border-t-[3px] border-ink-800 dark:border-ink-700">
+        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-12">
+          <div className="flex flex-col gap-4 md:col-span-6">
+            <Link href="/" className="flex items-center gap-2.5" aria-label="Rentalo home">
+              <Logo size={28} />
+              <span className="text-base font-extrabold tracking-tight text-strong">Rentalo</span>
+            </Link>
+            <p className="max-w-sm text-sm leading-relaxed text-muted">
+              Property management for Ethiopian landlords — properties, tenants, leases, charges and payments
+              in one system, built in Addis Ababa.
+            </p>
           </div>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="bg-ink-950 py-10 text-white/70">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-6 px-4 text-sm sm:flex-row sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <Logo size={30} onDark />
-            <span>Rentalo — property management for Ethiopian landlords.</span>
-          </div>
-          <nav className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2" aria-label="Footer">
-            <a href="#features" className="transition-colors hover:text-white">Features</a>
-            <a href="#pricing" className="transition-colors hover:text-white">Plans</a>
-            <Link href="/login" className="transition-colors hover:text-white">Sign in</Link>
-            <Link href="/portal/login" className="transition-colors hover:text-white">Tenant portal</Link>
-            <a href={contactHref} className="transition-colors hover:text-white">Contact</a>
+          <nav aria-label="Footer — explore" className="md:col-span-3">
+            <p className="font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-muted">Explore</p>
+            <ul className="mt-4 space-y-2.5 text-sm">
+              <li><a href="#features" className="text-body underline-offset-4 transition-colors hover:text-strong hover:underline">Features</a></li>
+              <li><a href="#local" className="text-body underline-offset-4 transition-colors hover:text-strong hover:underline">Built for Ethiopia</a></li>
+              <li><a href="#pricing" className="text-body underline-offset-4 transition-colors hover:text-strong hover:underline">Plans</a></li>
+              <li><a href="#faq" className="text-body underline-offset-4 transition-colors hover:text-strong hover:underline">FAQ</a></li>
+            </ul>
           </nav>
-          <p className="text-xs text-white/50">© {new Date().getFullYear()} Rentalo. Built in Addis Ababa.</p>
+          <nav aria-label="Footer — doors" className="md:col-span-3">
+            <p className="font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-muted">Sign in</p>
+            <ul className="mt-4 space-y-2.5 text-sm">
+              <li><Link href="/login" className="text-body underline-offset-4 transition-colors hover:text-strong hover:underline">Staff sign in</Link></li>
+              <li><Link href="/portal/login" className="text-body underline-offset-4 transition-colors hover:text-strong hover:underline">Tenant portal</Link></li>
+              <li><a href={contactHref} className="text-body underline-offset-4 transition-colors hover:text-strong hover:underline">Contact</a></li>
+            </ul>
+          </nav>
+        </div>
+        <div className="border-t border-line">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-8 gap-y-2 px-4 py-4 font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-muted sm:px-6">
+            <span>© {year} Rentalo</span>
+            <span className="hidden sm:inline">ETB · Ethiopian calendar · four languages</span>
+            <span>Built in Addis Ababa</span>
+          </div>
         </div>
       </footer>
     </div>
