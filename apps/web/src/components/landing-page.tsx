@@ -5,14 +5,17 @@
  *
  * Design: an editorial "book of record", not a SaaS template (owner rule: no
  * vibecoded look). The product literally keeps ledgers, so the page borrows
- * the furniture of one — a letterhead rule, a mono microline masthead, a lead
+ * the furniture of one: a letterhead rule, a mono microline masthead, a lead
  * photo set like a front-page figure with a caption, ruled spec rows instead
  * of icon-card grids, tabular figures for every number, and a colophon
  * footer. The signature exhibit is the billing calendar itself: all thirteen
- * Ethiopian months, names in Ge'ez script straight from `@pms/calendar`
- * (single source of truth — never transliterated, per the standing rule),
- * with their day counts, Pagume picked out in gold. No gradients, no glass,
- * no pill badges, no "most popular" ribbons, one primary action per screen;
+ * billing months with their day counts, Pagume picked out in gold, Ge'ez
+ * names with their English transcriptions beside them (both lists come
+ * straight from `@pms/calendar`, the single source of truth; the English
+ * line is shown per the owner's ask). Owner copy rules kept throughout: no
+ * em dashes anywhere on the page, no "made for Ethiopia" marketing angle,
+ * no enumerated language or payment-rail lists. No gradients, no glass, no
+ * pill badges, no "most popular" ribbons, one primary action per screen;
  * everything sits on the app's own depth tokens so light and dark both read
  * as the same product the sign-in screen belongs to. Signed-in visitors never
  * see this page: the root route bounces them to the app or the platform
@@ -40,8 +43,9 @@ import { cn } from '@/lib/utils';
 
 const CONTACT_EMAIL = 'michaeltsige11@gmail.com';
 
-/** The billing calendar exhibit: 12×30 days + Pagume (5–6). */
+/** The billing calendar exhibit: 12×30 days + Pagume (5 or 6). */
 const MONTHS = ETHIOPIAN_MONTH_NAMES.am;
+const MONTHS_EN = ETHIOPIAN_MONTH_NAMES.en;
 
 /** Unit allowance is tier structure, not a price — safe to show. */
 function unitLimitFigure(plan: PlanId): string {
@@ -51,41 +55,42 @@ function unitLimitFigure(plan: PlanId): string {
 
 /**
  * The ruled index under the hero. Every figure is a product fact checkable in
- * this repo: 13 billing months (packages/calendar), four interface languages
- * (packages/i18n), the Trial allowance (PLAN_DEFS), three payment rails
- * (telebirr, Chapa, CBE birr). Nothing invented.
+ * this repo: 13 billing months (packages/calendar), the four plan tiers
+ * (PLAN_DEFS), the Trial allowance (PLAN_DEFS), the three collection reports
+ * (the plan matrix below). Nothing invented, and nothing enumerated about
+ * languages or payment rails (owner copy rule).
  */
 const INDEX_ROWS = [
-  { label: 'Billing calendar', figure: '13', note: 'months — Pagume included' },
-  { label: 'Interface languages', figure: '4', note: 'English, Amharic, Afaan Oromoo, Tigrinya' },
+  { label: 'Billing calendar', figure: '13', note: 'months, Pagume included' },
+  { label: 'Plan tiers', figure: '4', note: 'Trial, Starter, Growth and Scale' },
   {
     label: 'Trial plan',
     figure: String(PLAN_DEFS.trial.unitLimit),
-    note: 'units free — no card required',
+    note: 'units free, no card required',
   },
-  { label: 'Payment rails', figure: '3', note: 'telebirr, Chapa, CBE birr' },
+  { label: 'Collection reports', figure: '3', note: 'collections, arrears aging, occupancy' },
 ] as const;
 
 const FEATURE_CARDS = [
   {
     icon: Building3,
     title: 'Properties, floors and units',
-    body: 'Buildings with real floor plans, units with live status — occupied, vacant, on notice, in turnover — in one elevation view.',
+    body: 'Buildings with real floor plans and units with live status: occupied, vacant, on notice or in turnover, in one elevation view.',
   },
   {
     icon: Profile2User,
     title: 'Tenants and leases',
-    body: 'Tenant records with kebele and Fayda ID storage, lease terms in the Ethiopian calendar, co-tenants and renewals included.',
+    body: 'Tenant records with kebele and Fayda ID storage, lease terms in the billing calendar, co-tenants and renewals included.',
   },
   {
     icon: ReceiptItem,
     title: 'Charges and arrears',
-    body: 'Rent, utilities, service charges and late fees generated per billing calendar. Arrears aging per tenant — no spreadsheets.',
+    body: 'Rent, utilities, service charges and late fees generated per the billing calendar, with arrears aging kept per tenant.',
   },
   {
     icon: Wallet3,
     title: 'Payments your way',
-    body: 'Record cash, bank transfer, telebirr and Chapa. Every payment lands in the ledger and reaches the tenant receipt.',
+    body: 'Record cash, bank transfer and online checkout. Every payment lands in the ledger and reaches the tenant receipt.',
   },
   {
     icon: Setting3,
@@ -95,15 +100,19 @@ const FEATURE_CARDS = [
   {
     icon: Notification,
     title: 'Notices and SMS',
-    body: 'Rent reminders and announcements delivered over SMS and in-app — in each tenant\'s own language.',
+    body: 'Rent reminders and announcements delivered over SMS and in-app, each in the tenant\'s own language.',
   },
 ] as const;
 
-const LOCAL_POINTS = [
-  'Rent billed in the Ethiopian calendar — Pagume handled, Meskel and Hidar seasons respected.',
-  'The interface in English, Amharic, Afaan Oromoo and Tigrinya; tenant messages in their language.',
-  'Money in ETB with minor-unit precision — no rounding leaks, no dollar assumptions.',
-  'telebirr, Chapa and CBE birr payment rails, with SMS delivery built for Ethiopian numbers.',
+/**
+ * The rail beside the calendar exhibit: the billing year explained as product
+ * mechanics, not marketing (owner copy rule).
+ */
+const CALENDAR_POINTS = [
+  'Every lease, charge and receipt carries its date in the calendar it was billed in.',
+  'Twelve months of thirty days keep every billing period the same length.',
+  'A short thirteenth month closes the year, and the ledger knows when it runs five days and when six.',
+  'Receipts, reports and reminders all read in the same months the rent is billed in.',
 ] as const;
 
 const ONBOARDING_STEPS = [
@@ -113,7 +122,7 @@ const ONBOARDING_STEPS = [
   },
   {
     title: 'Add your portfolio',
-    body: 'Properties, floors and units — or import them from a CSV. Tenants enroll on the portal with just their phone.',
+    body: 'Properties, floors and units, or import them from a CSV. Tenants enroll on the portal with just their phone.',
   },
   {
     title: 'Run the month',
@@ -136,7 +145,7 @@ const PLAN_COLUMNS: { plan: PlanId | 'custom'; label: string }[] = [
 
 type PlanCell = boolean | string;
 const INCLUDED = true;
-const OFF = '—';
+const OFF = '-';
 
 const PLAN_ROWS: { label: string; cells: PlanCell[] }[] = [
   {
@@ -153,7 +162,7 @@ const PLAN_ROWS: { label: string; cells: PlanCell[] }[] = [
   { label: 'Charges, payments and receipts', cells: [INCLUDED, INCLUDED, INCLUDED, INCLUDED, OFF] },
   { label: 'Tenant portal with OTP login', cells: [INCLUDED, INCLUDED, INCLUDED, INCLUDED, OFF] },
   { label: 'Reports: collections, arrears aging, occupancy', cells: [OFF, OFF, INCLUDED, INCLUDED, OFF] },
-  { label: 'Notices and SMS in four languages', cells: [OFF, OFF, INCLUDED, INCLUDED, OFF] },
+  { label: 'Notices and SMS delivery', cells: [OFF, OFF, INCLUDED, INCLUDED, OFF] },
   { label: 'Team roles: owner, manager, accountant', cells: [OFF, OFF, INCLUDED, INCLUDED, OFF] },
   { label: 'CSV import for the whole portfolio', cells: [OFF, OFF, OFF, INCLUDED, OFF] },
   { label: 'Priority support', cells: [OFF, OFF, OFF, INCLUDED, OFF] },
@@ -165,19 +174,19 @@ const PLAN_ROWS: { label: string; cells: PlanCell[] }[] = [
 const FAQ_ITEMS = [
   {
     q: 'How does billing work?',
-    a: 'Plans are tiered by the number of units you manage. We agree the monthly figure when you sign up — contact us for a quote. Invoicing is monthly in ETB.',
+    a: 'Plans are tiered by the number of units you manage. We agree the monthly figure when you sign up, and invoicing runs monthly in ETB. Contact us for a quote.',
   },
   {
     q: 'Is there a free way to try it?',
-    a: 'Yes — the Trial plan is free and includes up to 10 units. No card required, and your data stays when you upgrade.',
+    a: 'Yes. The Trial plan is free and includes up to 10 units. No card required, and your data stays when you upgrade.',
   },
   {
     q: 'Can my tenants pay online?',
-    a: 'The tenant portal supports telebirr and Chapa checkout. Online payments go live once your merchant credentials are configured — cash and bank transfers can be recorded from day one.',
+    a: 'Yes. The tenant portal offers online checkout through the payment providers your organization configures, and cash and bank transfers can be recorded from day one.',
   },
   {
-    q: 'Does it really work in Amharic?',
-    a: 'The whole interface runs in English, Amharic, Afaan Oromoo and Tigrinya, and SMS notices are sent in each tenant\'s chosen language.',
+    q: 'Can I bring my records over?',
+    a: 'Yes. The Scale plan imports properties, floors and units from a CSV, and the Custom plan adds hands-on migration of your whole portfolio.',
   },
   {
     q: 'What happens to my data?',
@@ -185,8 +194,8 @@ const FAQ_ITEMS = [
   },
 ] as const;
 
-/** One month row of the calendar exhibit. */
-function MonthRow({ name, index }: { name: string; index: number }) {
+/** One month row of the calendar exhibit: Ge'ez name, English transcription, day count. */
+function MonthRow({ name, nameEn, index }: { name: string; nameEn: string; index: number }) {
   const isPagume = index === 12;
   return (
     <li
@@ -195,16 +204,17 @@ function MonthRow({ name, index }: { name: string; index: number }) {
         isPagume ? 'border-gold-500/40' : 'border-white/10',
       )}
     >
-      <span className="flex items-baseline gap-3">
+      <span className="flex flex-wrap items-baseline gap-x-3">
         <span className={cn('tabular font-mono text-[10px]', isPagume ? 'text-gold-400/70' : 'text-white/55')}>
           {String(index + 1).padStart(2, '0')}
         </span>
         <span className={cn('text-sm', isPagume ? 'text-gold-400' : 'text-white/90')} lang="am">
           {name}
         </span>
+        <span className={cn('text-xs', isPagume ? 'text-gold-400/60' : 'text-white/45')}>{nameEn}</span>
       </span>
-      <span className={cn('tabular font-mono text-[10px]', isPagume ? 'text-gold-400' : 'text-white/55')}>
-        {isPagume ? '5–6 days' : '30 days'}
+      <span className={cn('tabular shrink-0 font-mono text-[10px]', isPagume ? 'text-gold-400' : 'text-white/55')}>
+        {isPagume ? '5-6 days' : '30 days'}
       </span>
     </li>
   );
@@ -238,10 +248,10 @@ export function LandingPage() {
         <div className="border-b border-line">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-1.5 sm:px-6">
             <p className="truncate font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-soft">
-              Property management for Ethiopian landlords
+              Property management for landlords
             </p>
             <p className="hidden shrink-0 font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-soft sm:block">
-              Addis Ababa, Ethiopia
+              Addis Ababa
             </p>
           </div>
         </div>
@@ -256,7 +266,7 @@ export function LandingPage() {
               className="hidden items-center gap-6 text-sm text-body underline-offset-4 hover:underline md:flex"
             >
               <a href="#features" className="transition-colors hover:text-strong hover:underline">Features</a>
-              <a href="#local" className="transition-colors hover:text-strong hover:underline">Built for Ethiopia</a>
+              <a href="#local" className="transition-colors hover:text-strong hover:underline">Billing calendar</a>
               <a href="#pricing" className="transition-colors hover:text-strong hover:underline">Plans</a>
               <a href="#faq" className="transition-colors hover:text-strong hover:underline">FAQ</a>
             </nav>
@@ -285,8 +295,8 @@ export function LandingPage() {
             <span className="text-brand-700 dark:text-brand-300">in the calendar your tenants live by.</span>
           </h1>
           <p className="mt-6 max-w-2xl text-pretty text-base leading-relaxed text-body sm:text-lg">
-            Rentalo keeps properties, tenants, leases, charges and payments in one place — with the Ethiopian
-            calendar, four languages, and the telebirr and Chapa rails Ethiopia actually uses.
+            Rentalo keeps properties, tenants, leases, charges and payments in one system, and turns each billing
+            month into a short, orderly page of the ledger.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
             <Button asChild size="lg">
@@ -314,7 +324,7 @@ export function LandingPage() {
               style={{ backgroundImage: "url('/images/login-hero.jpg')" }}
             />
             <figcaption className="mt-3 flex items-baseline justify-between gap-4 font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-soft">
-              <span>Addis Ababa — Rentalo is built here</span>
+              <span>Addis Ababa</span>
               <span aria-hidden="true">Fig. 01</span>
             </figcaption>
           </figure>
@@ -343,7 +353,7 @@ export function LandingPage() {
         <section id="features" aria-labelledby="features-heading" className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
           <div className="grid gap-10 lg:grid-cols-12 lg:gap-8">
             <header className="lg:col-span-4">
-              <Kicker>01 — The product</Kicker>
+              <Kicker>01 · The product</Kicker>
               <h2
                 id="features-heading"
                 className="mt-3 text-balance text-2xl font-bold tracking-tight text-strong sm:text-3xl"
@@ -372,25 +382,25 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* Built for Ethiopia: the argument in the rail, the evidence — the
-            billing calendar itself — set as one 13-row ledger. */}
+        {/* The billing calendar exhibit: the mechanism in the rail, the full
+            13-month year set as one ledger. */}
         <section id="local" aria-labelledby="local-heading" className="border-y border-ink-700 bg-ink-900 py-16 sm:py-24">
           <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-8">
             <div className="lg:col-span-5">
               <header>
-                <Kicker className="text-brand-300">02 — Built for Ethiopia</Kicker>
+                <Kicker className="text-brand-300">02 · The billing calendar</Kicker>
                 <h2
                   id="local-heading"
                   className="mt-3 text-balance text-2xl font-bold tracking-tight text-white sm:text-3xl"
                 >
-                  Local by construction, not by translation
+                  The billing year, kept in full
                 </h2>
                 <p className="mt-3 text-pretty text-sm leading-relaxed text-white/70">
-                  Ethiopian-first decisions are in the data model, not a language pack bolted on later.
+                  Each month of the year the ledger bills in, with its day count beside it.
                 </p>
               </header>
               <ul className="mt-8">
-                {LOCAL_POINTS.map((point, index) => (
+                {CALENDAR_POINTS.map((point, index) => (
                   <li key={point} className="grid grid-cols-[2.25rem_1fr] border-t border-white/15 py-4">
                     <span className="tabular font-mono text-[10px] text-white/55">{String(index + 1).padStart(2, '0')}</span>
                     <p className="text-sm leading-relaxed text-white/80">{point}</p>
@@ -402,11 +412,11 @@ export function LandingPage() {
               <figure>
                 <ol className="border-t border-white/20">
                   {MONTHS.map((name, index) => (
-                    <MonthRow key={name} name={name} index={index} />
+                    <MonthRow key={name} name={name} nameEn={MONTHS_EN[index]} index={index} />
                   ))}
                 </ol>
                 <figcaption className="mt-4 font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-white/50">
-                  The billing calendar — twelve months of thirty days, and Pagume, five or six, to close the year
+                  Twelve months of thirty days, and Pagume, five or six, to close the year
                 </figcaption>
               </figure>
             </div>
@@ -417,7 +427,7 @@ export function LandingPage() {
         <section aria-labelledby="steps-heading" className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
           <div className="grid gap-10 lg:grid-cols-12 lg:gap-8">
             <header className="lg:col-span-4">
-              <Kicker>03 — Getting started</Kicker>
+              <Kicker>03 · Getting started</Kicker>
               <h2
                 id="steps-heading"
                 className="mt-3 text-balance text-2xl font-bold tracking-tight text-strong sm:text-3xl"
@@ -449,7 +459,7 @@ export function LandingPage() {
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="grid gap-10 lg:grid-cols-12 lg:gap-8">
               <header className="lg:col-span-4">
-                <Kicker>04 — Plans</Kicker>
+                <Kicker>04 · Plans</Kicker>
                 <h2
                   id="pricing-heading"
                   className="mt-3 text-balance text-2xl font-bold tracking-tight text-strong sm:text-3xl"
@@ -530,7 +540,7 @@ export function LandingPage() {
                   </table>
                 </div>
                 <p className="mt-4 font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-soft">
-                  Billed monthly in ETB, per unit tier — figures agreed at sign-up
+                  Billed monthly in ETB, per unit tier. Figures agreed at sign-up
                 </p>
               </div>
             </div>
@@ -541,7 +551,7 @@ export function LandingPage() {
         <section id="faq" aria-labelledby="faq-heading" className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
           <div className="grid gap-10 lg:grid-cols-12 lg:gap-8">
             <header className="lg:col-span-4">
-              <Kicker>05 — Questions</Kicker>
+              <Kicker>05 · Questions</Kicker>
               <h2
                 id="faq-heading"
                 className="mt-3 text-balance text-2xl font-bold tracking-tight text-strong sm:text-3xl"
@@ -576,7 +586,7 @@ export function LandingPage() {
                 id="cta-heading"
                 className="text-balance text-3xl font-extrabold tracking-tight text-strong sm:text-4xl"
               >
-                Start with the free trial — your first month of paperwork, handled.
+                Start with the free trial: your first month of paperwork, handled.
               </h2>
               <p className="mt-3 max-w-xl text-pretty text-sm leading-relaxed text-muted sm:text-base">
                 Create your organization, add up to ten units, and see charges, payments and reports working
@@ -607,20 +617,19 @@ export function LandingPage() {
               <span className="text-base font-extrabold tracking-tight text-strong">Rentalo</span>
             </Link>
             <p className="max-w-sm text-sm leading-relaxed text-muted">
-              Property management for Ethiopian landlords — properties, tenants, leases, charges and payments
-              in one system, built in Addis Ababa.
+              Properties, tenants, leases, charges and payments, kept in one system.
             </p>
           </div>
-          <nav aria-label="Footer — explore" className="md:col-span-3">
+          <nav aria-label="Explore" className="md:col-span-3">
             <p className="font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-muted">Explore</p>
             <ul className="mt-4 space-y-2.5 text-sm">
               <li><a href="#features" className="text-body underline-offset-4 transition-colors hover:text-strong hover:underline">Features</a></li>
-              <li><a href="#local" className="text-body underline-offset-4 transition-colors hover:text-strong hover:underline">Built for Ethiopia</a></li>
+              <li><a href="#local" className="text-body underline-offset-4 transition-colors hover:text-strong hover:underline">Billing calendar</a></li>
               <li><a href="#pricing" className="text-body underline-offset-4 transition-colors hover:text-strong hover:underline">Plans</a></li>
               <li><a href="#faq" className="text-body underline-offset-4 transition-colors hover:text-strong hover:underline">FAQ</a></li>
             </ul>
           </nav>
-          <nav aria-label="Footer — doors" className="md:col-span-3">
+          <nav aria-label="Sign in" className="md:col-span-3">
             <p className="font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-muted">Sign in</p>
             <ul className="mt-4 space-y-2.5 text-sm">
               <li><Link href="/login" className="text-body underline-offset-4 transition-colors hover:text-strong hover:underline">Staff sign in</Link></li>
@@ -632,7 +641,6 @@ export function LandingPage() {
         <div className="border-t border-line">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-8 gap-y-2 px-4 py-4 font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-muted sm:px-6">
             <span>© {year} Rentalo</span>
-            <span className="hidden sm:inline">ETB · Ethiopian calendar · four languages</span>
             <span>Built in Addis Ababa</span>
           </div>
         </div>
