@@ -14,6 +14,10 @@ overrides:
   # never be forced by this override. Pinned exact: overrides replace the
   # requested range entirely, and ">=7.1.0" would drift across majors.
   cross-spawn@>=7.0.0 <7.1.0: 7.1.2
+  # GHSA-p4f5-76q4-ffq7 (critical): Vite dev server permits remote code
+  # execution, fixed in 7.3.8. Scoped to the vulnerable range only so a
+  # future Vite 8.x is not forced by this override.
+  vite@>=7.0.0 <7.3.8: 7.3.8
 
 # pnpm 10 does not run dependency install/postinstall scripts unless they are
 # allowlisted here. This is the exact set the stack relied on under pnpm 9:
