@@ -207,6 +207,43 @@ tbody tr:hover {
 }
 
 /*
+ * Landing page entrance: one orchestrated rise for the hero (text, then the
+ * rent-roll sheet). The global reduced-motion rule above collapses it.
+ */
+@keyframes landing-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.landing-rise {
+  animation: landing-rise 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.landing-rise-1 {
+  animation-delay: 80ms;
+}
+
+.landing-rise-2 {
+  animation-delay: 160ms;
+}
+
+.landing-rise-3 {
+  animation-delay: 260ms;
+}
+
+/* Quiet scrollbar on the horizontal month ribbon (phones). */
+.landing-ribbon {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.28) transparent;
+}
+
+/*
  * The dark theme: every depth/semantic token re-pointed to its ink-tinted
  * night value. Nothing else in the codebase changes color by theme — a
  * component uses `bg-surface text-body`, and the value it gets depends on
