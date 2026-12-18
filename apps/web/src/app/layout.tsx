@@ -73,8 +73,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     // suppressHydrationWarning: the bootstrap script may add `.dark` to <html>
     // before React hydrates — that attribute difference is the one we want.
-    <html lang="en" suppressHydrationWarning>
-      <body className={`${jakarta.variable} ${ethiopic.variable}`}>
+    // Font variables live on <html>: Tailwind sets the font stack on <html>
+    // from --font-sans, which reads --font-jakarta / --font-ethiopic. On <body>
+    // they resolve too late and the whole app falls back to system fonts.
+    <html lang="en" suppressHydrationWarning className={`${jakarta.variable} ${ethiopic.variable}`}>
+      <body className="font-sans">
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
         <PreferencesProvider>
           <OrgSettingsProvider>{children}</OrgSettingsProvider>

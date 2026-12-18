@@ -193,7 +193,7 @@ function RentRollSheet() {
               <span className="tabular text-sm font-medium">{row.amount}</span>
               <span
                 className={cn(
-                  'inline-flex w-12 justify-center rounded px-1.5 py-0.5 text-[11px] font-semibold',
+                  'inline-flex w-12 justify-center rounded px-1.5 py-0.5 text-xs font-semibold',
                   row.paid ? 'bg-[#d3ebe1] text-[#124036]' : 'bg-[#f6e3b4] text-[#6f4c09]',
                 )}
               >
@@ -234,7 +234,7 @@ function MonthCell({ name, nameEn, index }: { name: string; nameEn: string; inde
         isPagume ? 'border-gold-400/30 bg-gold-400/[0.08]' : 'border-white/10',
       )}
     >
-      <span className={cn('tabular block text-[11px] font-medium', isPagume ? 'text-gold-400' : 'text-white/45')}>
+      <span className={cn('tabular block text-xs font-medium', isPagume ? 'text-gold-400' : 'text-white/45')}>
         {String(index + 1).padStart(2, '0')}
       </span>
       <span
@@ -246,10 +246,10 @@ function MonthCell({ name, nameEn, index }: { name: string; nameEn: string; inde
       >
         {name}
       </span>
-      <span className={cn('mt-0.5 block text-[11px]', isPagume ? 'text-gold-400/85' : 'text-white/60')}>
+      <span className={cn('mt-0.5 block text-xs', isPagume ? 'text-gold-400/85' : 'text-white/60')}>
         {nameEn}
       </span>
-      <span className={cn('tabular mt-2 block text-[11px]', isPagume ? 'text-gold-400' : 'text-white/50')}>
+      <span className={cn('tabular mt-2 block text-xs', isPagume ? 'text-gold-400' : 'text-white/50')}>
         {isPagume ? '5-6 days' : '30 days'}
       </span>
     </li>
@@ -310,7 +310,7 @@ export function LandingPage() {
               <p className="landing-rise text-sm font-semibold text-gold-400">
                 Property management for landlords
               </p>
-              <h1 className="landing-rise landing-rise-1 mt-5 max-w-xl text-balance text-[2.6rem] font-extrabold leading-[1.03] tracking-[-0.03em] text-[#f4f1e7] sm:text-6xl lg:text-[4.2rem]">
+              <h1 className="landing-rise landing-rise-1 mt-5 max-w-xl text-balance text-[2.6rem] font-extrabold leading-[1.04] tracking-[-0.032em] text-[#f4f1e7] sm:text-6xl lg:text-[4.2rem]">
                 Run your rentals like a business.
               </h1>
               <p className="landing-rise landing-rise-2 mt-6 max-w-lg text-pretty text-base leading-relaxed text-white/75 sm:text-lg">
@@ -365,7 +365,7 @@ export function LandingPage() {
             <header className="lg:col-span-4">
               <h2
                 id="features-heading"
-                className="text-3xl font-extrabold tracking-tight text-strong sm:text-4xl"
+                className="text-3xl font-bold leading-[1.1] tracking-[-0.03em] text-strong sm:text-4xl"
               >
                 Everything a landlord actually does
               </h2>
@@ -391,7 +391,7 @@ export function LandingPage() {
               <div className="lg:col-span-5">
                 <h2
                   id="billing-heading"
-                  className="text-2xl font-extrabold tracking-tight text-strong sm:text-3xl"
+                  className="text-2xl font-bold leading-[1.15] tracking-[-0.025em] text-strong sm:text-3xl"
                 >
                   A billing year that matches the rent
                 </h2>
@@ -417,7 +417,7 @@ export function LandingPage() {
             <header className="lg:col-span-4">
               <h2
                 id="steps-heading"
-                className="text-3xl font-extrabold tracking-tight text-strong sm:text-4xl"
+                className="text-3xl font-bold leading-[1.1] tracking-[-0.03em] text-strong sm:text-4xl"
               >
                 From sign-up to first rent collected
               </h2>
@@ -443,7 +443,7 @@ export function LandingPage() {
               <div>
                 <h2
                   id="pricing-heading"
-                  className="text-3xl font-extrabold tracking-tight text-strong sm:text-4xl"
+                  className="text-3xl font-bold leading-[1.1] tracking-[-0.03em] text-strong sm:text-4xl"
                 >
                   A tier for every size of portfolio
                 </h2>
@@ -537,7 +537,7 @@ export function LandingPage() {
             <header className="lg:col-span-4">
               <h2
                 id="faq-heading"
-                className="text-3xl font-extrabold tracking-tight text-strong sm:text-4xl"
+                className="text-3xl font-bold leading-[1.1] tracking-[-0.03em] text-strong sm:text-4xl"
               >
                 Questions landlords actually ask
               </h2>
@@ -560,7 +560,7 @@ export function LandingPage() {
         <section aria-labelledby="cta-heading" className="bg-brand-700 text-white">
           <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-16 sm:px-6 sm:py-20 lg:flex-row lg:items-end lg:justify-between">
             <div className="max-w-2xl">
-              <h2 id="cta-heading" className="text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
+              <h2 id="cta-heading" className="text-3xl font-bold leading-[1.1] tracking-[-0.03em] text-white sm:text-4xl">
                 Start with the free trial: your first month of paperwork, handled.
               </h2>
               <p className="mt-4 max-w-xl text-base leading-relaxed text-white/80">

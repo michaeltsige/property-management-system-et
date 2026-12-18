@@ -133,6 +133,9 @@ html.dark {
 
 body {
   @apply bg-canvas text-strong antialiased;
+  /* Both faces are variable fonts with real weights 200–800 / 100–900;
+     never let the browser fake a bold or a slant it does not have. */
+  font-synthesis-weight: none;
 }
 
 /*
@@ -144,16 +147,22 @@ body {
  * at least 2x the body size — the spacing scale already guarantees that at
  * space-y-3 and up for 14px text.
  */
-h1,
-h2,
-h3,
-h4 {
-  letter-spacing: -0.01em;
-  text-wrap: balance;
-}
+/*
+ * These live in @layer base so a heading's own tracking/leading utilities
+ * still win (unlayered rules beat Tailwind utilities in v4).
+ */
+@layer base {
+  h1,
+  h2,
+  h3,
+  h4 {
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
 
-p {
-  text-wrap: pretty;
+  p {
+    text-wrap: pretty;
+  }
 }
 
 /* The one place brand color appears as a surface: text selection. */
