@@ -689,6 +689,7 @@ export const TI_CATALOG: Partial<Record<TranslationKey, string>> = {
   'bulk.area': 'ስፍሓት (ሜ²፣ ምርጫ)',
   'portal.otp_hint': 'ሽዱሽተ ኣሃዙት ኣእቱ — መቐረባ እውን ይክኣል',
   'portal.phone_not_registered': 'እዚ ቑጥሪ ተሌፎን ነቲ ፖርታል ሸነኺ ኣይተመዝገበን። በጃኻ ባለቤት ገዛ ረኽቦ።',
+  'portal.sms_failed': 'እቲ ቁልፊ ቃላይ ሕጂ ክንደይ ኣይተላእከን። በጃኻ ድሕሪ ሓደ ደቂቃ ደጊምካ ፈትን፣ ወይስ ባለቤት ገዛ ረኽቦ።',
   'portal.announcements': 'ሓድሽ ሕብረታት',
   'property.edit': 'ንብረት ኣርትዖት',
   'property.updated': 'ንብረት ተሰይሩ',

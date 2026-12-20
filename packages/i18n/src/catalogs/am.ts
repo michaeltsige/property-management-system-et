@@ -690,6 +690,7 @@ export const AM_CATALOG: Partial<Record<TranslationKey, string>> = {
   'bulk.area': 'ስፋት (ሜ²፣ አማራጭ)',
   'portal.otp_hint': 'ስድስቱን አሃዞች ያስገቡ — መለጠፍም ይቻላል',
   'portal.phone_not_registered': 'ይህ ስልክ ቁጥር ለተከራይ ፖርታል አልተመዘገበም። እባክዎ የቤቱን ባለቤት ያግኙ።',
+  'portal.sms_failed': 'አጭር መልእክቱን አሁን መላክ አልተቻለም። እባክዎ ከአንድ ደቂቃ በኋላ ይሞክሩ፣ ወይም ባለቤቱን ያግኙ።',
   'portal.announcements': 'አዲስ ማስታወቂያዎች',
   'property.edit': 'ንብረት አርትዕ',
   'property.updated': 'ንብረቱ ተዘምኗል',

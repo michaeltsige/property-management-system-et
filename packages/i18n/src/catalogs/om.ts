@@ -720,6 +720,8 @@ export const OM_CATALOG: Partial<Record<TranslationKey, string>> = {
   'portal.otp_hint': 'Lakkoofsota jahaattamaa galchi — makamtis ni danda’ama',
   'portal.phone_not_registered':
     'Lakkoocsi bilbilaa kun portalii abbaa-qabeessaaf hin galmeeffamne. Maaltu dhaqebicha qabee namni qabeenyaatiin.',
+  'portal.sms_failed':
+    'Cuunfaa kana yeroo ammaa ergeessuu hin danda’u. Tarii booda itti yaali, ykn qabeenya qabu waliin haasawadhu.',
   'portal.announcements': 'Beekssisa haaraa',
   'property.edit': 'Qabeenya gulaali',
   'property.updated': 'Qabeenyi haaraa ta’eera',
