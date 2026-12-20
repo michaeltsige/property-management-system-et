@@ -87,7 +87,16 @@ export function assertPhoneRequestBudget(phone: string): void {
   }
 }
 
-export async function findEnrolledTenantByPhone(prisma: PrismaLike, phone: string) {
+export async function findEnrolledTenantByPhone(
+  prisma: PrismaLike,
+  phone: string,
+  /**
+   * Present when the request arrived on a workspace host (`slug.ROOT_DOMAIN`):
+   * the same phone number may well be enrolled with two organizations, and the
+   * host the tenant typed decides which one they mean.
+   */
+  organizationId?: string,
+) {
   // `user.isActive` matters: disabling a tenant's portal access sets it to false,
   // and a disabled account must not be able to request or verify codes.
   return prisma.tenant.findFirst({
@@ -95,6 +104,7 @@ export async function findEnrolledTenantByPhone(prisma: PrismaLike, phone: strin
       deletedAt: null,
       userId: { not: null },
       user: { isActive: true },
+      ...(organizationId ? { organizationId } : {}),
       OR: [{ phone }, { altPhone: phone }],
     },
     include: { organization: true, user: true },
@@ -115,17 +125,23 @@ export async function requestPortalCode(
   prisma: PrismaLike,
   phone: string,
   meta: { requestId?: string },
+  organizationId?: string,
 ): Promise<PortalCodeRequestResult> {
   assertPhoneRequestBudget(phone);
 
-  const tenant = await findEnrolledTenantByPhone(prisma, phone);
+  const tenant = await findEnrolledTenantByPhone(prisma, phone, organizationId);
   if (!tenant?.user) {
     // Explicit "not registered" (owner decision) — but development still logs a
     // hint naming the phones that WOULD have worked, because a missing seed is
     // indistinguishable from a broken SMS provider there.
     if (getConfig().isDevelopment) {
       const enrolled = await prisma.tenant.findMany({
-        where: { deletedAt: null, userId: { not: null }, user: { isActive: true } },
+        where: {
+          deletedAt: null,
+          userId: { not: null },
+          user: { isActive: true },
+          ...(organizationId ? { organizationId } : {}),
+        },
         select: { phone: true, altPhone: true },
         take: 20,
       });
@@ -236,8 +252,9 @@ export async function verifyPortalCode(
   phone: string,
   code: string,
   meta: { requestId?: string },
+  organizationId?: string,
 ) {
-  const tenant = await findEnrolledTenantByPhone(prisma, phone);
+  const tenant = await findEnrolledTenantByPhone(prisma, phone, organizationId);
   // The phone number was already validated at request-code time (explicit 404
   // there), so by the verify step the only thing that can be wrong is the
   // code — saying "phone or code" here just confuses the tenant.

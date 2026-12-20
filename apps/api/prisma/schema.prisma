@@ -129,6 +129,7 @@ model User {
 
   memberships Membership[]
   sessions    AuthSession[]
+  handoffTickets SessionHandoffTicket[]
   tenantPortal Tenant?
   auditLogs   AuditLog[]
   createdOrgs Organization[] @relation("OrganizationCreatedBy")
@@ -155,6 +156,26 @@ model AuthSession {
   @@index([userId])
   @@index([expiresAt])
   @@index([organizationId])
+}
+
+// One-time ticket that carries a freshly minted session across hosts: the
+// signup/login screens on the apex hand the browser this ticket and redirect
+// to slug.ROOT_DOMAIN/workspace-handoff, which redeems it for a session cookie
+// on that host. Hashed at rest, single-use, expires in two minutes.
+model SessionHandoffTicket {
+  id             String    @id @default(uuid()) @db.Uuid
+  codeHash       String    @unique
+  userId         String    @db.Uuid
+  organizationId String    @db.Uuid
+  userAgent      String?
+  ipAddress      String?
+  expiresAt      DateTime
+  usedAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
 }
 
 model Membership {

@@ -67,6 +67,62 @@ export const PLAN_DEFS: Record<PlanId, PlanDefinition> = {
 export const MEMBERSHIP_STATUSES = ['invited', 'active', 'disabled'] as const;
 export type MembershipStatus = (typeof MEMBERSHIP_STATUSES)[number];
 
+/**
+ * Addresses the platform keeps for itself on the public root domain.
+ *
+ * Each subscribing organization gets a workspace of its own at
+ * `slug.ROOT_DOMAIN` (see `Organization.slug`), so these labels can never be
+ * handed out: `api.ROOT_DOMAIN` is the API host, `www` is the marketing page,
+ * `portal`/`login`/`status` would read as platform pages, and mail/DNS labels
+ * (`smtp`, `ns1`, …) collide with infrastructure. Signup validation rejects a
+ * reserved choice outright; slug auto-generation skips past reserved candidates
+ * the same way it skips taken ones.
+ */
+export const RESERVED_ORG_SLUGS = [
+  'admin',
+  'api',
+  'app',
+  'auth',
+  'billing',
+  'blog',
+  'cdn',
+  'console',
+  'dashboard',
+  'demo',
+  'dev',
+  'docs',
+  'help',
+  'imap',
+  'login',
+  'mail',
+  'manage',
+  'media',
+  'ns1',
+  'ns2',
+  'operator',
+  'pay',
+  'payment',
+  'payments',
+  'platform',
+  'pop',
+  'portal',
+  'register',
+  'root',
+  'signup',
+  'smtp',
+  'staging',
+  'static',
+  'status',
+  'support',
+  'test',
+  'www',
+] as const;
+
+/** Is this workspace address one the platform reserves for itself? */
+export function isReservedOrgSlug(slug: string): boolean {
+  return (RESERVED_ORG_SLUGS as readonly string[]).includes(slug.toLowerCase());
+}
+
 // ---------------------------------------------------------------------------
 // Properties, units, leases
 // ---------------------------------------------------------------------------

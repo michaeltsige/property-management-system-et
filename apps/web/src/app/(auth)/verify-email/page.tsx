@@ -11,6 +11,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import { api } from '@/lib/api';
+import { currentHost } from '@/lib/host';
 import { usePreferences } from '@/lib/preferences';
 
 import { Alert, Button, Card, CardContent, Input, Label } from '@/components/ui';
@@ -50,7 +51,23 @@ export default function VerifyEmailPage() {
       // Fresh signups continue into onboarding; a login-gate redirect lands on
       // the dashboard. `?next=` carries the destination either way.
       const next = new URLSearchParams(window.location.search).get('next');
-      router.replace(next && next.startsWith('/') ? next : '/dashboard');
+      const destination = next && next.startsWith('/') ? next : '/dashboard';
+      // A fresh signup is on the main site but its workspace lives at
+      // `slug.ROOT_DOMAIN`: hand the just-started session over with a one-time
+      // ticket instead of leaving it stranded on the wrong host's cookie jar.
+      const workspaceUrl = (result.organization as { workspaceUrl?: string } | null)?.workspaceUrl;
+      if (currentHost().kind === 'main' && workspaceUrl) {
+        try {
+          const { ticket } = await api.createWorkspaceHandoff();
+          window.location.assign(
+            `${workspaceUrl}/workspace-handoff?ticket=${encodeURIComponent(ticket)}&next=${encodeURIComponent(destination)}`,
+          );
+          return;
+        } catch {
+          // No ticket, no detour: continue on this host.
+        }
+      }
+      router.replace(destination);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {

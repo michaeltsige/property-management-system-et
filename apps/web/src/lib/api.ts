@@ -310,7 +310,7 @@ export const api = {
       /** Echoed only when the API runs without a real mail provider (dev/test). */
       devVerificationCode?: string;
     }>('/api/session/register', { method: 'POST', body }),
-  login: (body: { email: string; password: string }) =>
+  login: (body: { email: string; password: string; organizationSlug?: string }) =>
     apiFetch<{
       user: StoredSession['user'];
       /** null for a platform-only operator (no organization membership). */
@@ -346,6 +346,32 @@ export const api = {
   resetPassword: (body: { email: string; code: string; password: string }) =>
     apiFetch<{ ok: true }>('/auth/reset-password', { method: 'POST', body }),
   logout: () => apiFetch<void>('/api/session/logout', { method: 'POST', body: {} }),
+  /**
+   * Mint the one-time ticket that carries a just-started session from the main
+   * site to the user's workspace host. Called right after login on the main
+   * site, with the fresh session cookie attached.
+   */
+  createWorkspaceHandoff: () =>
+    apiFetch<{ ticket: string }>('/api/session/workspace-handoff', { method: 'POST', body: {} }),
+  /** Redeem a handoff ticket on the workspace host; sets the cookies there. */
+  redeemWorkspaceHandoff: (ticket: string) =>
+    apiFetch<{
+      user: StoredSession['user'];
+      organization: StoredSession['organization'];
+      role: string;
+      memberships: { organizationId: string; name: string; slug: string; role: string }[];
+    }>('/api/session/workspace-handoff/redeem', { method: 'POST', body: { ticket } }),
+  /**
+   * Workspace address availability, polled while the owner types in signup.
+   * `reserved` means the platform keeps the label (api, www, mail, …).
+   */
+  workspaceAvailability: (slug: string) =>
+    apiFetch<{ slug: string; status: 'available' | 'taken' | 'reserved' }>(
+      `/api/v1/auth/workspace-availability?slug=${encodeURIComponent(slug)}`,
+    ),
+  /** The public face of a workspace host: its display name, nothing else. */
+  workspaceInfo: (slug: string) =>
+    apiFetch<{ name: string; slug: string }>(`/api/v1/public/workspaces/${encodeURIComponent(slug)}`),
   me: () =>
     apiFetch<{
       user: {

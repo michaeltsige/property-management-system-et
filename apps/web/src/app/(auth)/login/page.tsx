@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { api, ApiError, PLATFORM_DISPLAY_ORG, loginDestination } from '@/lib/api';
+import { currentHost } from '@/lib/host';
 import { usePreferences } from '@/lib/preferences';
 
 import { Logo } from '@/components/logo';
@@ -41,6 +42,32 @@ export default function LoginPage() {
         role: result.role ?? result.memberships[0]?.role ?? '',
         platformOnly,
       });
+      if (platformOnly) {
+        router.replace(loginDestination(platformOnly));
+        return;
+      }
+      // Subdomain model: the session cookie that was just set belongs to this
+      // host only, and an organization's console lives on its own workspace
+      // host — so a sign-in on the main site immediately hands the session to
+      // `slug.ROOT_DOMAIN` (one-time ticket, redeemed into a cookie there). On
+      // a workspace host the login is already pinned to it: straight in.
+      if (currentHost().kind === 'workspace') {
+        router.replace('/dashboard');
+        return;
+      }
+      const workspaceUrl = (result.organization as { workspaceUrl?: string } | null)?.workspaceUrl;
+      if (workspaceUrl) {
+        try {
+          const { ticket } = await api.createWorkspaceHandoff();
+          window.location.assign(
+            `${workspaceUrl}/workspace-handoff?ticket=${encodeURIComponent(ticket)}&next=${encodeURIComponent('/dashboard')}`,
+          );
+          return;
+        } catch {
+          // The ticket is a convenience, not a gate: without it, stay signed in
+          // here and go to the console on this host.
+        }
+      }
       router.replace(loginDestination(platformOnly));
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === 'EMAIL_NOT_VERIFIED') {

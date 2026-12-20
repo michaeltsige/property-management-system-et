@@ -39,6 +39,24 @@ clients (scripts, the future mobile app).
 - Two DNS **A records** → this VPS's IPv4 address (add AAAA too if you have IPv6):
   - `app.your-domain` (or the bare domain)
   - `api.your-domain`
+- **Workspaces (subdomain tenancy)**: every subscribing organization gets its
+  own address, `slug.ROOT_DOMAIN` (the owner's model: `high.rentalo.et` for a
+  high-property landlord). Serving those needs one more record:
+  - `*.your-domain` **A record** → the same VPS address (a wildcard; each
+    `slug` resolves here without per-org DNS edits).
+  - Set `ROOT_DOMAIN=your-domain` in `deploy/.env` — the web middleware routes
+    `slug.your-domain` to that organization's door, console and portal, and
+    the API builds invite links on the same host.
+  - TLS: wildcard certificates cannot be issued over HTTP, so use certbot's
+    DNS-01 challenge with your DNS provider's plugin, e.g. Cloudflare:
+    `certbot certonly --dns-cloudflare --dns-cloudflare-credentials ~/cf.ini \
+      -d '*.your-domain' -d 'your-domain' -d 'www.your-domain'`
+    (or whichever provider plugin matches your registrar). Certbot renews it
+    automatically; nginx serves one `server_name your-domain *.your-domain`
+    block with the wildcard cert (see `deploy/nginx/pms.conf`).
+  - No wildcard DNS yet? Everything else in this file still works: the apex
+    serves the marketing page and signup, and workspaces created meanwhile get
+    their addresses the moment the wildcard resolves.
 - RAM: **2 GB minimum to run**; the image build needs more — see "Building"
   below if your VPS is small.
 - Ports 22/80/443 open; everything else closed. The app publishes only on

@@ -22,6 +22,7 @@ import { organizationsRouter } from './organizations.js';
 import { platformRouter } from './platform.js';
 import { portalRouter } from './portal.js';
 import { portfolioRouter } from './portfolio.js';
+import { publicRouter } from './public.js';
 import { reportsRouter } from './reports.js';
 import { translationsRouter } from './translations.js';
 import { webhooksRouter } from './webhooks.js';
@@ -37,6 +38,7 @@ apiRouter.use('/health', healthRouter);
 apiRouter.use(apiRateLimiter());
 
 apiRouter.use('/auth', authRouter);
+apiRouter.use('/', publicRouter);
 apiRouter.use('/', webhooksRouter);
 apiRouter.use('/', onboardingRouter);
 apiRouter.use('/', portalRouter);

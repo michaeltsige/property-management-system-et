@@ -72,6 +72,8 @@ const envSchema = z.object({
   // which is the web app in every normal deployment; set it when the web app
   // lives on a different host than the first CORS entry.
   WEB_APP_ORIGIN: optionalUrl,
+  /** Public root domain; each organization lives at `slug.ROOT_DOMAIN`. */
+  ROOT_DOMAIN: z.string().trim().toLowerCase().min(1).default('localhost'),
 
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   TEST_DATABASE_URL: z.string().optional(),
@@ -202,6 +204,34 @@ export function getConfig(): AppConfig {
  */
 export function webAppOrigin(config: AppConfig = getConfig()): string {
   return config.WEB_APP_ORIGIN ?? config.CORS_ORIGINS[0] ?? 'http://localhost:3000';
+}
+
+/**
+ * The public root domain every organization workspace hangs off. Organizations
+ * live at `slug.ROOT_DOMAIN` (`acme.rentalo.et`, `acme.localhost` in
+ * development); the bare domain and `www` serve the marketing page.
+ */
+export function orgRootDomain(config: AppConfig = getConfig()): string {
+  return config.ROOT_DOMAIN;
+}
+
+/**
+ * The web address of an organization's workspace: same scheme, port and
+ * deployment as the main web app, with `slug.` prefixed to the root domain.
+ * `http://localhost:3000` + `acme` + `localhost` becomes
+ * `http://acme.localhost:3000`; `https://rentalo.et` + `acme` becomes
+ * `https://acme.rentalo.et`.
+ */
+export function organizationWebUrl(
+  slug: string,
+  config: AppConfig = getConfig(),
+  origin = webAppOrigin(config),
+): string {
+  const root = orgRootDomain(config).toLowerCase();
+  const url = new URL(origin);
+  const host = url.hostname.toLowerCase();
+  url.hostname = host === root || host === `www.${root}` ? `${slug}.${root}` : `${slug}.${host}`;
+  return url.toString().replace(/\/+$/, '');
 }
 
 /** The database URL to use, honouring the test database during tests. */

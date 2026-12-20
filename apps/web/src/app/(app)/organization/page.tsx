@@ -8,6 +8,7 @@ import type { CalendarKind, LanguageCode } from '@pms/calendar';
 import { api } from '@/lib/api';
 import { useAction, useAsync } from '@/lib/hooks';
 import { useOrgSettings } from '@/lib/org-settings';
+import { displayRootDomain } from '@/lib/host';
 import { CALENDARS, LANGUAGES, usePreferences } from '@/lib/preferences';
 
 import { PageHeader } from '@/components/app-shell';
@@ -101,6 +102,33 @@ export default function OrganizationPage() {
                   {pending ? t('app.loading') : t('common.save')}
                 </Button>
               </form>
+
+              {/* The organization's own web address: where staff and tenants
+                  sign in to this workspace. Read-only (the address is a
+                  subscription decision, not a settings field). */}
+              {session?.organization?.slug ? (
+                <div className="space-y-1">
+                  <Label htmlFor="workspaceUrl">{t('onboarding.workspace_address')}</Label>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      id="workspaceUrl"
+                      readOnly
+                      value={`${session.organization.slug}.${displayRootDomain()}`}
+                      onFocus={(e) => e.currentTarget.select()}
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(`${session.organization.slug}.${displayRootDomain()}`);
+                        setMessage(t('workspace.address_copied'));
+                      }}
+                    >
+                      {t('workspace.copy_address')}
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1">

@@ -19,6 +19,14 @@ export interface AuthPrincipal {
    * their whole surface is the console, and every org-scoped route rejects them.
    */
   organizationId: string | null;
+  /**
+   * The scoped organization's workspace address label (`Organization.slug`).
+   * `null` for platform-only operators. The web proxy sends `x-org-slug` with
+   * every request from a `slug.ROOT_DOMAIN` host; when it does, the API checks
+   * the session was issued for that same workspace and rejects cross-workspace
+   * requests outright.
+   */
+  organizationSlug: string | null;
   role: Role;
   permissions: readonly Permission[];
   /** Platform operators can create organizations and manage global overrides. */
