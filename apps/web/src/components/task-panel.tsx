@@ -6,6 +6,7 @@ import { roleHasPermission, type Role } from '@pms/shared';
 import { api } from '@/lib/api';
 import { useAsync } from '@/lib/hooks';
 import { usePreferences } from '@/lib/preferences';
+import { usePropertyContext } from '@/lib/property-context';
 
 /**
  * The sidebar answers "what needs attention?" before "where can I navigate?".
@@ -28,7 +29,15 @@ export function TaskPanel() {
     () => (canMaintenance ? api.workOrders('?pageSize=1') : Promise.resolve(null)),
     [canMaintenance],
   );
-  const arrears = useAsync(() => (canReports ? api.arrears() : Promise.resolve(null)), [canReports]);
+  // Arrears follow the sidebar "Property scope" like every other money screen.
+  const [propertyContext] = usePropertyContext();
+  const arrears = useAsync(
+    () =>
+      canReports
+        ? api.arrears(propertyContext ? `?propertyId=${propertyContext}` : '')
+        : Promise.resolve(null),
+    [canReports, propertyContext],
+  );
 
   interface Task {
     href: string;

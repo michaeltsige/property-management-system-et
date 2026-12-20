@@ -433,6 +433,56 @@ describe('reports', () => {
     expect(summary.body.period.calendar).toBe('ethiopian');
   });
 
+  it('scopes the summary to one property (the sidebar "Property scope")', async () => {
+    const { headers, prisma, fixture, portfolio, property } = await staffedOrganization('report-scope');
+    // A second property with a vacant unit: without a scope it counts, with a
+    // scope it must disappear from every figure.
+    const owner = await prisma.owner.upsert({
+      where: { organizationId_defaultKey: { organizationId: fixture.organizationId, defaultKey: 'self' } },
+      create: { organizationId: fixture.organizationId, name: 'Fixture landlord', defaultKey: 'self' },
+      update: {},
+    });
+    const other = await prisma.property.create({
+      data: {
+        organizationId: fixture.organizationId,
+        ownerId: owner.id,
+        name: 'Other Block',
+        type: 'apartment_block',
+      },
+    });
+    await prisma.unit.create({
+      data: { organizationId: fixture.organizationId, propertyId: other.id, label: 'B1', status: 'vacant' },
+    });
+    await generateCharges(prisma, { organizationId: fixture.organizationId, periodKeys: ['2019-01'] });
+    await recordPayment(prisma, {
+      organizationId: fixture.organizationId,
+      leaseId: portfolio.leaseId,
+      amount: { amountMinor: 500_000, currency: 'ETB' },
+      method: 'cash',
+      paidAt: civilToUtcDate({ year: 2019, month: 1, day: 10, calendar: 'ethiopian' }),
+    });
+
+    const scoped = await request(app)
+      .get(`/api/v1/reports/summary?periodKey=2019-01&calendar=ethiopian&propertyId=${property.id}`)
+      .set(headers)
+      .expect(200);
+    expect(scoped.body.portfolio.properties).toBe(1);
+    expect(scoped.body.portfolio.units).toBe(1); // the other block's vacant unit is out
+    expect(scoped.body.portfolio.activeLeases).toBe(1);
+    expect(scoped.body.money.expectedMinor).toBe('1500000');
+    expect(scoped.body.money.collectedMinor).toBe('500000');
+
+    const emptyScope = await request(app)
+      .get(`/api/v1/reports/summary?periodKey=2019-01&calendar=ethiopian&propertyId=${other.id}`)
+      .set(headers)
+      .expect(200);
+    expect(emptyScope.body.portfolio.properties).toBe(1);
+    expect(emptyScope.body.portfolio.units).toBe(1);
+    expect(emptyScope.body.portfolio.activeLeases).toBe(0);
+    expect(emptyScope.body.money.expectedMinor).toBe('0');
+    expect(emptyScope.body.money.collectedMinor).toBe('0');
+  });
+
   it('produces a rent roll with period totals and outstanding balances', async () => {
     const { headers, prisma, fixture, portfolio } = await staffedOrganization('rentroll');
     await generateCharges(prisma, {
@@ -526,7 +576,12 @@ describe('reports', () => {
       .expect(200);
 
     expect(collections.body.calendar).toBe('ethiopian');
-    expect(collections.body.rows).toHaveLength(13); // 12 × 30 days + Pagume
+    // The series is the twelve BILLED months — month 13 (Pagume) folds onto
+    // Nehasse even when the caller asks for more months than a year has.
+    expect(collections.body.rows).toHaveLength(13);
+    expect(
+      collections.body.rows.filter((row: { month: number }) => row.month === 13),
+    ).toEqual([]);
     const total = collections.body.rows.reduce(
       (sum: number, row: { totalMinor: string }) => sum + Number(row.totalMinor),
       0,

@@ -40,8 +40,13 @@ const enquiryHref = (plan: string) =>
 /** Money is stored in ETB minor units (santim); prices render as whole birr. */
 const etb = (minor: number) => `Br ${(minor / 100).toLocaleString('en-US')}`;
 
-/** The 13 billing months, Ge'ez first per the product's calendar, English beneath. */
-const MONTHS = ETHIOPIAN_MONTH_NAMES.am.map((geez, index) => ({
+/**
+ * The twelve billed months, Ge'ez first per the product's calendar, English
+ * beneath. Pagume (the 13th civil month) rides free with Nehasse and is never
+ * billed, so the year strip shows the schedule a landlord actually collects
+ * over — twelve months.
+ */
+const MONTHS = ETHIOPIAN_MONTH_NAMES.am.slice(0, 12).map((geez, index) => ({
   geez,
   english: ETHIOPIAN_MONTH_NAMES.en[index],
 }));
@@ -316,20 +321,15 @@ export function LandingPage() {
             month it was billed.
           </p>
           <div className={s.year}>
-            <div className={s.cal} role="img" aria-label="A sample billing year: twelve months of collections plus Pagume">
+            <div className={s.cal} role="img" aria-label="A sample billing year: twelve months of collections">
               {MONTHS.map((month, index) => {
                 const sample = YEAR_SAMPLES[index];
                 const isCurrent = index === CURRENT_MONTH_INDEX;
                 return (
-                  <div
-                    key={month.english}
-                    className={`${s.m} ${isCurrent ? s.now : ''} ${index === 12 ? s.pg : ''}`}
-                  >
+                  <div key={month.english} className={`${s.m} ${isCurrent ? s.now : ''}`}>
                     <span className={`${s.g} ${s.eth}`}>{month.geez}</span>
                     <span className={s.l}>{month.english}</span>
-                    {index === 12 ? (
-                      <span className={s.l}>5-6 days</span>
-                    ) : sample ? (
+                    {sample ? (
                       <>
                         <span className={s.v}>{sample.value}</span>
                         <div className={s.bar}>

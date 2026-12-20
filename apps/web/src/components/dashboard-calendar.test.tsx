@@ -29,7 +29,9 @@ function collection(calendar: CalendarKind) {
     calendar,
     rows: [
       {
-        periodKey: calendar === 'ethiopian' ? '2018-13' : '2026-09',
+        // The collections series runs over the twelve billed months — a
+        // Pagume key can never come back from the API any more.
+        periodKey: calendar === 'ethiopian' ? '2018-12' : '2026-09',
         totalMinor: '10000',
         paymentCount: 1,
         byMethod: {},
@@ -47,14 +49,14 @@ beforeEach(() => {
     money: {},
   } as never);
   vi.mocked(api.occupancy).mockResolvedValue({
-    period: '2018-13',
+    period: '2018-12',
     calendar: 'ethiopian',
     rows: [],
     totals: { totalUnits: 0, occupiedUnits: 0, vacantUnits: 0, occupancyRate: 0 },
   } as never);
   vi.mocked(api.arrears).mockResolvedValue({ buckets: [] } as never);
 });
-it('renders Pagume in Amharic, then switches calendar while old collections are retained', async () => {
+it('renders the billed Nehase period in Amharic, then switches calendar while old collections are retained', async () => {
   let resolveGregorian!: (v: Awaited<ReturnType<typeof api.collections>>) => void;
   vi.mocked(api.collections).mockImplementation((query) =>
     query?.includes('gregorian')
@@ -68,14 +70,14 @@ it('renders Pagume in Amharic, then switches calendar while old collections are 
       <DashboardPage />
     </OrgSettingsProvider>,
   );
-  expect(await screen.findByTestId('collections')).toHaveTextContent('Pagume 2018');
+  expect(await screen.findByTestId('collections')).toHaveTextContent('Nehase 2018');
   prefs.language = 'am';
   view.rerender(
     <OrgSettingsProvider>
       <DashboardPage />
     </OrgSettingsProvider>,
   );
-  expect(screen.getByTestId('collections')).toHaveTextContent('ጳጉሜን 2018');
+  expect(screen.getByTestId('collections')).toHaveTextContent('ነሐሴ 2018');
   prefs.calendar = 'gregorian';
   view.rerender(
     <OrgSettingsProvider>
@@ -83,7 +85,7 @@ it('renders Pagume in Amharic, then switches calendar while old collections are 
     </OrgSettingsProvider>,
   );
   expect(screen.queryByTestId('collections')).toBeNull();
-  await waitFor(() => expect(api.collections).toHaveBeenCalledWith('?calendar=gregorian&months=13'));
+  await waitFor(() => expect(api.collections).toHaveBeenCalledWith('?calendar=gregorian&months=12'));
   await act(async () => resolveGregorian(collection('gregorian')));
   expect(await screen.findByTestId('collections')).toHaveTextContent('ሴፕቴምበር 2026');
   expect(screen.getByTestId('collections')).not.toHaveTextContent('ጳጉሜን');
@@ -93,7 +95,9 @@ it('renders Pagume in Amharic, then switches calendar while old collections are 
       <DashboardPage />
     </OrgSettingsProvider>,
   );
-  expect(await screen.findByTestId('collections')).toHaveTextContent('ጳጉሜን 2018');
+  expect(await screen.findByTestId('collections')).toHaveTextContent('ነሐሴ 2018');
+  // The twelve-month series never carries a Pagume bar.
+  expect(screen.getByTestId('collections')).not.toHaveTextContent('Pagume');
 });
 it('ignores a late previous-calendar response after switching to Gregorian', async () => {
   let resolveEthiopian!: (v: Awaited<ReturnType<typeof api.collections>>) => void;
@@ -120,4 +124,27 @@ it('ignores a late previous-calendar response after switching to Gregorian', asy
   await act(async () => resolveEthiopian(collection('ethiopian')));
   expect(screen.getByTestId('collections')).not.toHaveTextContent('ጳጉሜን');
   expect(screen.getByTestId('collections')).toHaveTextContent('ሴፕቴምበር');
+});
+
+it('scopes every report request to the sidebar "Property scope" selection', async () => {
+  const propertyId = '1b6f2ff2-6db2-4bf5-9be2-2f6f2ff26db2';
+  // The switcher persists its selection in localStorage; the dashboard must
+  // forward it to every report call (regression: the scope used to be ignored
+  // here, so the numbers stayed organization-wide).
+  window.localStorage.setItem('pms.property-context.v1', propertyId);
+  try {
+    vi.mocked(api.collections).mockImplementation(() => Promise.resolve(collection('ethiopian')));
+    render(
+      <OrgSettingsProvider>
+        <DashboardPage />
+      </OrgSettingsProvider>,
+    );
+    await waitFor(() => expect(api.summary).toHaveBeenCalled());
+    expect(api.summary).toHaveBeenCalledWith(expect.stringContaining(`propertyId=${propertyId}`));
+    expect(api.collections).toHaveBeenCalledWith(`?calendar=ethiopian&months=12&propertyId=${propertyId}`);
+    expect(api.occupancy).toHaveBeenCalledWith(expect.stringContaining(`propertyId=${propertyId}`));
+    expect(api.arrears).toHaveBeenCalledWith(`?propertyId=${propertyId}`);
+  } finally {
+    window.localStorage.removeItem('pms.property-context.v1');
+  }
 });

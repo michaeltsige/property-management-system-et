@@ -49,6 +49,7 @@ import {
   parsePeriodKey,
   periodForDate,
   periodStart,
+  shiftBilledPeriod,
   shiftPeriod,
   utcDateToCivil,
 } from '@pms/calendar';
@@ -845,13 +846,17 @@ async function seedLedgerHistory(orgId: string, actorUserId: string | null): Pro
 
   const ethiopianToday = utcDateToCivil(new Date(), 'ethiopian');
   const currentPeriod = periodForDate(ethiopianToday);
-  const periodKeyOf = (shift: number) => shiftPeriod(currentPeriod, shift).key;
-  const BACKFILL_SHIFT = -12; // thirteen periods of history, current included
-  const periodKeys = Array.from({ length: -BACKFILL_SHIFT + 1 }, (_, index) =>
-    periodKeyOf(BACKFILL_SHIFT + index),
+  // Lease starts (Phase A above) are real civil dates on the raw 13-month
+  // axis; this charges backfill walks the billed axis instead.
+  const billedPeriodKeyOf = (shift: number) => shiftBilledPeriod(currentPeriod, shift).key;
+  /** Twelve billed periods of history, current included (Pagume never bills). */
+  const BACKFILL_PERIODS = 12;
+  const periodKeys = Array.from({ length: BACKFILL_PERIODS }, (_, index) =>
+    billedPeriodKeyOf(index - (BACKFILL_PERIODS - 1)),
   );
-  // Pagume (EC month 13) is never billed: generateCharges skips it, and the
-  // extras below anchor on the rent charges that actually exist per lease.
+  // All of the keys above are billed periods — Pagume (EC month 13) never
+  // bills, so the extras below can safely anchor on the rent charges that
+  // exist per lease.
   const billingLeaseIds = seedLeases
     .filter((lease) => lease.referenceNumber !== 'RHQ-124')
     .map((lease) => lease.id);

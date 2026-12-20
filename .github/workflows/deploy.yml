@@ -121,6 +121,13 @@ jobs:
             fi
             exit 1
           fi
+          # Print the readiness body in every deploy log: the effective sms and
+          # payment providers are the two config switches that silently break
+          # tenant-facing features when the .env drifts (mock SMS = portal OTP
+          # never arrives). No secrets — /health/ready only reports names.
+          echo "--- /health/ready ---"
+          curl -fsS http://127.0.0.1:4000/health/ready || true
+          echo ""
 
           # 5) content seed — fills the operator organization with a starter
           #    portfolio (README §3b). Idempotent and converging, never prints

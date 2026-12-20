@@ -49,7 +49,13 @@ export default function PortalLoginPage() {
     setPending(true);
     setError(null);
     try {
-      await api.portalRequestCode({ phone: phone.trim() });
+      const result = await api.portalRequestCode({ phone: phone.trim() });
+      if (result.delivered === false) {
+        // The provider refused the send (bad key, whitelist, balance...). Say
+        // so instead of walking the tenant to a code step that never rings.
+        setError(t('portal.sms_failed'));
+        return;
+      }
       setStep('code');
       setCode('');
       setResendIn(RESEND_COOLDOWN_SECONDS);
@@ -75,7 +81,11 @@ export default function PortalLoginPage() {
     setPending(true);
     setError(null);
     try {
-      await api.portalRequestCode({ phone: phone.trim() });
+      const result = await api.portalRequestCode({ phone: phone.trim() });
+      if (result.delivered === false) {
+        setError(t('portal.sms_failed'));
+        return;
+      }
       setCode('');
       setResendIn(RESEND_COOLDOWN_SECONDS);
     } catch (cause) {

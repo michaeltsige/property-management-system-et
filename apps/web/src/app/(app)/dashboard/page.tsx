@@ -10,6 +10,7 @@ import { formatAmount, formatPeriodKey } from '@/lib/format';
 import { useAsync } from '@/lib/hooks';
 import { useOrgSettings } from '@/lib/org-settings';
 import { usePreferences } from '@/lib/preferences';
+import { usePropertyContext } from '@/lib/property-context';
 import { api } from '@/lib/api';
 
 import { PageHeader } from '@/components/app-shell';
@@ -45,21 +46,29 @@ export default function DashboardPage() {
   const { t, language, calendar, session } = usePreferences();
   const { settings: orgSettings } = useOrgSettings();
   const [periodKey, setPeriodKey] = useCalendarPeriod(calendar);
+  // The sidebar "Property scope" reframes the money screens too: every report
+  // request carries the scoped propertyId. It is a display filter only — the
+  // API still enforces what the role may read.
+  const [propertyContext] = usePropertyContext();
+  const scope = propertyContext ? `&propertyId=${propertyContext}` : '';
 
-  const query = `?periodKey=${periodKey}&calendar=${calendar}`;
+  const query = `?periodKey=${periodKey}&calendar=${calendar}${scope}`;
   const summary = useAsync(() => api.summary(query), [query]);
   const collections = useAsync(
     async () => ({
       requestedCalendar: calendar,
-      ...(await api.collections(`?calendar=${calendar}&months=13`)),
+      ...(await api.collections(`?calendar=${calendar}&months=12${scope}`)),
     }),
-    [calendar],
+    [calendar, propertyContext],
   );
   const occupancy = useAsync(
-    () => api.occupancy(`?periodKey=${periodKey}&calendar=${calendar}`),
-    [periodKey, calendar],
+    () => api.occupancy(`?periodKey=${periodKey}&calendar=${calendar}${scope}`),
+    [periodKey, calendar, propertyContext],
   );
-  const arrears = useAsync(() => api.arrears(), []);
+  const arrears = useAsync(
+    () => api.arrears(propertyContext ? `?propertyId=${propertyContext}` : ''),
+    [propertyContext],
+  );
 
   const currency = summary.data?.organization.currency ?? session?.organization.currency ?? 'ETB';
 

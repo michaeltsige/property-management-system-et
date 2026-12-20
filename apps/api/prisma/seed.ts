@@ -23,6 +23,7 @@ import {
   parsePeriodKey,
   periodForDate,
   periodStart,
+  shiftBilledPeriod,
   shiftPeriod,
   utcDateToCivil,
 } from '@pms/calendar';
@@ -495,10 +496,15 @@ async function main(): Promise<void> {
   // dashboards show a living portfolio rather than a snapshot.
   const ethiopianToday = utcDateToCivil(new Date(), 'ethiopian');
   const currentPeriod = periodForDate(ethiopianToday);
+  // Lease starts are real civil dates (raw 13-month axis: a lease may start on
+  // Pagume 3, and the charge generator then anchors it on the following
+  // Meskerem). The CHARGES backfill below walks the billed axis instead.
   const periodKeyOf = (shift: number) => shiftPeriod(currentPeriod, shift).key;
   const periodStartUtc = (shift: number) =>
     civilToUtcDate(periodStart(parsePeriodKey(periodKeyOf(shift), 'ethiopian')));
-  const BACKFILL_SHIFT = -12; // thirteen periods of history, current included
+  const billedPeriodKeyOf = (shift: number) => shiftBilledPeriod(currentPeriod, shift).key;
+  /** Twelve billed periods of history, current included (Pagume never bills). */
+  const BACKFILL_PERIODS = 12;
 
   type LeaseSeed = {
     unit: { id: string; label: string; propertyId: string };
@@ -699,17 +705,15 @@ async function main(): Promise<void> {
     },
   });
 
-  // --- charges: the 13-period backfill ---------------------------------------
-  const periodKeys = Array.from({ length: -BACKFILL_SHIFT + 1 }, (_, index) =>
-    periodKeyOf(BACKFILL_SHIFT + index),
+  // --- charges: the 12-billed-period backfill ---------------------------------
+  // The backfill walks the billed axis (`shiftBilledPeriod`), so the list has
+  // exactly twelve keys, none of them Pagume: the idempotent re-run generates
+  // the same set regardless of the month it runs in, and every extra charge
+  // below anchors on an existing rent charge.
+  const periodKeys = Array.from({ length: BACKFILL_PERIODS }, (_, index) =>
+    billedPeriodKeyOf(index - (BACKFILL_PERIODS - 1)),
   );
-  // Periods that actually carry rent: Pagume (EC month 13) is never billed, and
-  // every extra charge below anchors on an existing rent charge. Which shift
-  // Pagume lands on depends on the month the seed runs in — Hidar puts it at
-  // −3, Tikimt at −2 — so filter by month, never by shift.
-  const billedPeriodKeys = periodKeys.filter(
-    (key) => parsePeriodKey(key, 'ethiopian').month !== 13,
-  );
+  const billedPeriodKeys = periodKeys;
   const billingLeaseIds = leases.filter(({ seed }) => seed.behavior !== 'none').map(({ id }) => id);
   const generation = await generateCharges(prisma, {
     organizationId: organization.id,
@@ -1404,7 +1408,7 @@ async function main(): Promise<void> {
       `  Properties   : 4 (17 units — occupied, vacant, notice, turnover)`,
       `  Tenants      : ${tenants.length} (all portal-enrolled; 1 co-tenant)`,
       `  Leases       : ${leases.length} (10 active, 1 pending, 1 ended; 1 quarterly commercial, 1 escalating)`,
-      `  Money        : ${chargeCount} charges, ${paymentCount} payments across 13 periods`,
+      `  Money        : ${chargeCount} charges, ${paymentCount} payments across 12 billed periods`,
       '                 behaviours: reliable, late payer, partial payers, 1 delinquent (arrears aging), 1 credit',
       `  Operations   : ${workOrders.length} work orders, 4 vendors, lease PDFs, 1 proof pending review`,
       '  All names, phone numbers and ID numbers are fictional.',

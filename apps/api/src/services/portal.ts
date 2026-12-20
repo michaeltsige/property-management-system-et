@@ -114,10 +114,12 @@ export async function findEnrolledTenantByPhone(
 /**
  * Result of a code request. `not_registered` and `cooldown` are surfaced to the
  * user on purpose (owner decision): the SMS budget for abuse is the per-phone
- * limiter, not silence.
+ * limiter, not silence. `delivered: false` means the OTP row was created but the
+ * provider refused or errored — the tenant is told the SMS could not be sent
+ * instead of being walked to a code step that never rings.
  */
 export type PortalCodeRequestResult =
-  | { ok: true }
+  | { ok: true; delivered: boolean }
   | { ok: false; reason: 'not_registered' }
   | { ok: false; reason: 'cooldown'; retryAfterSeconds: number };
 
@@ -209,8 +211,13 @@ export async function requestPortalCode(
 
   // Dispatch now, like every other SMS path (manual send, overdue sweep): the
   // queued row alone used to sit forever because nothing drained the outbox,
-  // so the code never reached the tenant. A provider failure is recorded on
-  // the row and swallowed here — the user still gets `ok: true`.
+  // so the code never reached the tenant. The dispatch result decides the
+  // `delivered` flag on the response — the portal screen must be able to say
+  // "we could not send the SMS" instead of advancing to a code step that
+  // never arrives (the exact failure the owner reported on 2026-12-21).
+  // The detailed provider error stays on the Notification row for the
+  // operator; the tenant gets a generic, translated message.
+  let delivered = false;
   try {
     const result = await getSmsProvider().send({
       to: phone,
@@ -218,13 +225,14 @@ export async function requestPortalCode(
       values: { code },
       language,
     });
+    delivered = result.status === 'sent';
     await prisma.notification.update({
       where: { id: notification.id },
       data: {
-        status: result.status === 'sent' ? 'sent' : 'failed',
+        status: delivered ? 'sent' : 'failed',
         providerRef: result.providerRef ?? null,
         sentAt: new Date(),
-        error: result.status === 'sent' ? null : (result.detail ?? null),
+        error: delivered ? null : (result.detail ?? null),
       },
     });
   } catch (error) {
@@ -244,7 +252,7 @@ export async function requestPortalCode(
     after: { channel: 'sms' },
   });
 
-  return { ok: true };
+  return { ok: true, delivered };
 }
 
 export async function verifyPortalCode(

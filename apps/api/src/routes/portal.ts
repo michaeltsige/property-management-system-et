@@ -142,7 +142,10 @@ portalRouter.post(
           userMessageKey: 'auth.too_many_attempts',
         });
       }
-      res.json({ ok: true });
+      // `delivered` tells the tenant's screen the truth about the SMS: on a
+      // provider failure the login stays on the phone step with a clear
+      // message instead of advancing to a code that never arrives.
+      res.json({ ok: true, delivered: result.delivered });
     } catch (error) {
       next(error);
     }

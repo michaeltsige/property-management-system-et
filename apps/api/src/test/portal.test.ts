@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../app.js';
 import { getPrisma } from '../lib/prisma.js';
 import { mockSmsProvider } from '../providers/sms/index.js';
@@ -111,6 +111,33 @@ describe('portal OTP login', () => {
       to: '+251911234567',
       body: expect.stringContaining(code),
     });
+  });
+  it('reports an undelivered code when the SMS provider fails, and keeps the reason on the row', async () => {
+    // Regression (owner report 2026-12-21): a provider failure used to answer
+    // `ok: true` and walk the tenant to a code step that never rang. The
+    // response must carry `delivered: false`, and the provider's reason must
+    // land on the Notification row for the operator.
+    const f = await setupTenant('0911555444');
+    await request(app).post(`/api/v1/tenants/${f.tenantId}/portal`).set(f.h).expect(201);
+    const spy = vi.spyOn(mockSmsProvider, 'send').mockResolvedValue({
+      providerRef: 'not-sent',
+      status: 'failed',
+      detail: 'SMSEthiopia rejected the message (HTTP 400): Error Code :: 10007',
+    });
+    try {
+      const res = await request(app)
+        .post('/api/v1/portal/request-code')
+        .send({ phone: '0911555444' })
+        .expect(200);
+      expect(res.body).toEqual({ ok: true, delivered: false });
+      const notification = await getPrisma().notification.findFirstOrThrow({
+        where: { organizationId: f.organizationId, templateKey: 'notification.portal_otp' },
+      });
+      expect(notification.status).toBe('failed');
+      expect(notification.error).toContain('10007');
+    } finally {
+      spy.mockRestore();
+    }
   });
   it('verifies a fresh code exactly once and issues a tenant-scoped session', async () => {
     const f = await setupTenant();

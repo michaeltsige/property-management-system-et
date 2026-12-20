@@ -386,7 +386,10 @@ export const api = {
     }>('/api/session/me'),
   /** Ask for an OTP; the answer is identical for known and unknown numbers. */
   portalRequestCode: (body: { phone: string }) =>
-    apiFetch<{ ok: boolean }>('/api/session/portal-request', { method: 'POST', body }),
+    apiFetch<{ ok: boolean; delivered?: boolean }>('/api/session/portal-request', {
+      method: 'POST',
+      body,
+    }),
   /** Consume the OTP; sets the HttpOnly session cookies server-side. */
   portalVerify: (body: { phone: string; code: string }) =>
     apiFetch<{
