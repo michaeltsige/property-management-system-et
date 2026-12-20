@@ -925,3 +925,71 @@ one — just pointed at a standard instead of a vendor API.
   `s3:ListBucket`) reads as `exists() = false`, so a write-only key works.
 - Provider outages surface as `PROVIDER_ERROR` (never a fake 404), and
   production config warnings now flag a half-set s3 environment at boot.
+
+## ADR-0042 — Subdomain tenancy: an address per organization
+
+Accepted 2026-12-20 (owner decision: the SaaS is still subscribed to as one
+platform, but each organization lives at its own address, `slug.ROOT_DOMAIN`
+— the owner's example being `high.rentalo.et` for a landlord with high
+properties on a future `rentalo.et` domain; today's apex is
+`rentalo.addiskart.com`).
+
+**Decision.** The organization's existing, unique `slug` becomes its hostname
+label. One `ROOT_DOMAIN` setting (per deployment, in the web and api
+environments) defines the taxonomy: the apex and `www` stay the main site
+(marketing page, signup, the user-level doors verify-email and password
+reset), and every other `slug.ROOT_DOMAIN` host is that organization's
+workspace — its own sign-in door at `/`, its console, and its tenant portal.
+A Next.js middleware (`apps/web/src/middleware.ts`) classifies the host and
+passes the result to the API as `x-org-slug`, deleting any browser-supplied
+copy first; the Express side (`workspaceContext`) only ever uses that header
+to *narrow* what a request may do, so a forged value fails closed:
+`requireAuth` rejects a session not minted for the exact workspace host, the
+login falls back to the host's slug when the body does not name one, and the
+tenant OTP lookup scopes by the host organization (the same phone may be
+enrolled with two organizations; the host decides which is meant).
+
+**Trust boundary.** The browser's own `x-org-slug` never survives: the
+middleware overwrites it, and the proxy's forward allowlist carries only the
+middleware's value. Direct Bearer clients (the api subdomain, scripts, the
+future mobile app) send no header and behave exactly as before.
+
+**Cookies stay host-only.** Session cookies are deliberately NOT set with a
+`Domain=.ROOT_DOMAIN` scope: each workspace host has its own cookie jar, so
+the jar on `acme.rentalo.et` can never open `other.rentalo.et`. The cost is
+cross-host sign-in friction, paid back with a one-time handoff ticket: login
+or signup on the main site mints a single-use, two-minute, SHA-256-stored
+ticket (`SessionHandoffTicket`); the browser is redirected to
+`slug.ROOT_DOMAIN/workspace-handoff?ticket=…`, which redeems it for a session
+cookie set on exactly that host. Atomic `updateMany ... where usedAt is null`
+makes redemption single-use; replay answers the generic "sign in instead".
+
+**Reservations.** `RESERVED_ORG_SLUGS` (www, api, app, mail, …) are never
+handed out: signup rejects a reserved choice outright (422 with the field
+named), auto-generated slugs skip past reserved labels exactly like taken
+ones, and the middleware treats a reserved label as the main site, so an
+organization can never shadow platform infrastructure.
+
+**What is deliberately NOT built.**
+- *Custom domains* (`acme.com` pointing at a workspace): the model is
+  `slug.ROOT_DOMAIN` first; custom domains are a later, per-org cert problem.
+- *Cross-org switching inside one session.* A user with several memberships
+  signs in per workspace host (the memberships list and their addresses are
+  right there); one session still belongs to exactly one organization, as
+  ADR-0026's org-bound refresh already enforces.
+- *Display-time domain baking.* The client bundle is not rebuilt per domain:
+  server-side code always reads the configured `ROOT_DOMAIN`, and client code
+  derives display-only strings from `window.location.hostname`.
+
+**Consequences.**
+- Infrastructure: one wildcard DNS A record (`*.your-domain`) and a wildcard
+  TLS certificate (DNS-01; wildcards cannot be issued over HTTP) — documented
+  in `deploy/README.md` and `deploy/nginx/pms.conf`. Without the wildcard the
+  apex still works; workspace addresses activate the moment it resolves.
+- Invite emails now link to the workspace's own host
+  (`slug.ROOT_DOMAIN/accept-invite`), so the invitee's first session cookie
+  lands on the right jar.
+- The public directory endpoint (`GET /api/v1/public/workspaces/:slug`)
+  answers a workspace host's door with the display name only; unknown,
+  suspended and closed organizations are all the same 404, so the directory
+  leaks no state.

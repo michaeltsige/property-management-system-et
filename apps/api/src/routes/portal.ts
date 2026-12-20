@@ -10,7 +10,7 @@ import {
   portalVerifySchema,
   uuidSchema,
 } from '@pms/shared';
-import { getConfig } from '../config.js';
+import { getConfig, organizationWebUrl } from '../config.js';
 import { organizationIdOf, requireAuth } from '../middleware/context.js';
 import { requirePermission } from '../middleware/rbac.js';
 import { validate } from '../middleware/validate.js';
@@ -96,6 +96,25 @@ portalRouter.delete(
 // --- OTP login (tenant side) ------------------------------------------------
 
 /**
+ * The organization a workspace host points at, when the request arrived on
+ * `slug.ROOT_DOMAIN`. Unknown, suspended and closed workspaces all answer like
+ * an unregistered phone: the portal must not leak an organization's state.
+ */
+async function hostOrganizationId(req: Request): Promise<string | undefined> {
+  if (!req.orgSlug) return undefined;
+  const org = await getPrisma().organization.findUnique({
+    where: { slug: req.orgSlug },
+    select: { id: true, status: true, deletedAt: true },
+  });
+  if (!org || org.deletedAt || org.status !== 'active') {
+    throw new AppError(404, 'NOT_FOUND', 'This phone number is not registered for the tenant portal', {
+      userMessageKey: 'portal.phone_not_registered',
+    });
+  }
+  return org.id;
+}
+
+/**
  * Tenant code request. The owner wants plain feedback: an unregistered phone
  * gets an explicit 404 (translated via `portal.phone_not_registered`) instead
  * of a fake `ok`.
@@ -108,7 +127,7 @@ portalRouter.post(
     try {
       const phone = normalizePhone(req.body.phone);
       if (!phone) throw businessRule('Enter a valid Ethiopian phone number');
-      const result = await requestPortalCode(getPrisma(), phone, { requestId: req.requestId });
+      const result = await requestPortalCode(getPrisma(), phone, { requestId: req.requestId }, await hostOrganizationId(req));
       if (!result.ok && result.reason === 'not_registered') {
         // Owner decision: tell the user plainly instead of pretending success.
         // userMessageKey lets the portal login screen translate it in the
@@ -138,9 +157,13 @@ portalRouter.post(
     try {
       const phone = normalizePhone(req.body.phone);
       if (!phone) throw businessRule('Enter a valid Ethiopian phone number');
-      const { tenant, user, organizationId } = await verifyPortalCode(getPrisma(), phone, req.body.code, {
-        requestId: req.requestId,
-      });
+      const { tenant, user, organizationId } = await verifyPortalCode(
+        getPrisma(),
+        phone,
+        req.body.code,
+        { requestId: req.requestId },
+        await hostOrganizationId(req),
+      );
       const tokens = await issueTokens(user.id, organizationId, 'tenant', user.email, false, {
         requestId: req.requestId,
       });
@@ -160,6 +183,7 @@ portalRouter.post(
           id: tenant.organization.id,
           name: tenant.organization.name,
           slug: tenant.organization.slug,
+          workspaceUrl: organizationWebUrl(tenant.organization.slug),
           calendar: tenant.organization.calendar,
           currency: tenant.organization.currency,
         },

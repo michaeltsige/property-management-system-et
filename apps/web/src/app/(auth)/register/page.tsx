@@ -1,12 +1,13 @@
 'use client';
 
-import { signupBillingSchema, CURRENCIES } from '@pms/shared';
+import { signupBillingSchema, CURRENCIES, slugSchema } from '@pms/shared';
 import { SignupBillingForm } from '@/components/signup-billing';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { api } from '@/lib/api';
+import { displayRootDomain } from '@/lib/host';
 import { CALENDARS, LANGUAGES, usePreferences } from '@/lib/preferences';
 import { cn } from '@/lib/utils';
 import type { CalendarKind, LanguageCode } from '@pms/calendar';
@@ -40,6 +41,43 @@ export default function RegisterPage() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
+  // The workspace address: what the new organization will live at
+  // (`slug.ROOT_DOMAIN`). Left empty, the API derives it from the organization
+  // name; availability is checked live while the owner types.
+  const [slugInput, setSlugInput] = useState('');
+  const [slugStatus, setSlugStatus] = useState<
+    'idle' | 'checking' | 'available' | 'taken' | 'reserved' | 'invalid'
+  >('idle');
+  const domain = displayRootDomain();
+
+  useEffect(() => {
+    const trimmed = slugInput.trim().toLowerCase();
+    if (!trimmed) {
+      setSlugStatus('idle');
+      return;
+    }
+    if (!slugSchema.safeParse(trimmed).success) {
+      setSlugStatus('invalid');
+      return;
+    }
+    setSlugStatus('checking');
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      api
+        .workspaceAvailability(trimmed)
+        .then((result) => {
+          if (!cancelled) setSlugStatus(result.status);
+        })
+        .catch(() => {
+          if (!cancelled) setSlugStatus('idle');
+        });
+    }, 400);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [slugInput]);
+
   function update<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((current) => ({ ...current, [key]: value }));
   }
@@ -62,6 +100,12 @@ export default function RegisterPage() {
     }
     setPending(true);
     setError(null);
+    if (slugStatus === 'taken' || slugStatus === 'reserved' || slugStatus === 'invalid') {
+      setError(t('onboarding.workspace_invalid'));
+      setPending(false);
+      setStep(0);
+      return;
+    }
     try {
       if (!registered) {
         await api.register({
@@ -69,6 +113,7 @@ export default function RegisterPage() {
           billing,
           portfolioMode: form.portfolioMode,
           organizationName: form.organizationName,
+          organizationSlug: slugInput.trim().toLowerCase() || undefined,
           fullName: form.fullName,
           email: form.email,
           password: form.password,
@@ -159,6 +204,43 @@ export default function RegisterPage() {
                     value={form.organizationName}
                     onChange={(event) => update('organizationName', event.target.value)}
                   />
+                </div>
+
+                <div className="space-y-1">
+                  <Label htmlFor="workspace-address">{t('onboarding.workspace_address')}</Label>
+                  <div className="flex items-stretch overflow-hidden rounded-md border border-input">
+                    <input
+                      id="workspace-address"
+                      aria-describedby="workspace-address-hint"
+                      className="w-full bg-transparent px-3 py-2 text-sm text-strong outline-none placeholder:text-muted"
+                      placeholder="bole-properties"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      maxLength={60}
+                      value={slugInput}
+                      onChange={(event) => setSlugInput(event.target.value.replace(/[^a-zA-Z0-9-]/g, '').toLowerCase())}
+                    />
+                    <span className="flex shrink-0 items-center border-l border-input bg-canvas px-2 text-xs text-muted">
+                      .{domain}
+                    </span>
+                  </div>
+                  <p id="workspace-address-hint" className="text-[11px] text-muted">
+                    {t('onboarding.workspace_address_hint')}
+                  </p>
+                  {slugStatus === 'checking' ? (
+                    <p className="text-[11px] text-muted">…</p>
+                  ) : slugStatus === 'available' ? (
+                    <p className="text-[11px] text-brand-700 dark:text-brand-300">
+                      {t('onboarding.workspace_available')}
+                    </p>
+                  ) : slugStatus === 'taken' ? (
+                    <p className="text-[11px] text-danger">{t('onboarding.workspace_taken')}</p>
+                  ) : slugStatus === 'reserved' ? (
+                    <p className="text-[11px] text-danger">{t('onboarding.workspace_reserved')}</p>
+                  ) : slugStatus === 'invalid' ? (
+                    <p className="text-[11px] text-danger">{t('onboarding.workspace_invalid')}</p>
+                  ) : null}
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-2">

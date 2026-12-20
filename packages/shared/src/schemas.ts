@@ -219,6 +219,20 @@ export const portalVerifySchema = z
 
 export const refreshTokenSchema = z.object({ refreshToken: z.string().min(20) });
 
+/**
+ * Workspace address availability check (`GET /auth/workspace-availability`).
+ * The response never explains *why* an address is unavailable beyond the
+ * machine-readable reason, so it reveals nothing about other customers.
+ */
+export const workspaceAvailabilitySchema = z
+  .object({ slug: slugSchema })
+  .strict();
+
+/** Trade a one-time workspace handoff ticket for a session on the target host. */
+export const workspaceHandoffRedeemSchema = z
+  .object({ ticket: z.string().min(20).max(256) })
+  .strict();
+
 // ---------------------------------------------------------------------------
 // Platform administration (SaaS operator console)
 // ---------------------------------------------------------------------------

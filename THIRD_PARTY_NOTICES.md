@@ -46,11 +46,18 @@ component API and conventions (MIT). The implementations here are written for th
 project (smaller, no runtime theming layer); where a component is a close
 derivation of the upstream source, this file is the attribution.
 
-**Plus Jakarta Sans** and **Noto Sans Ethiopic** (both SIL Open Font License 1.1)
-are bundled at `apps/web/src/fonts/` and loaded via `next/font/local` — no
+**Plus Jakarta Sans**, **Noto Sans Ethiopic**, **IBM Plex Sans**, **Source
+Serif 4** and **Noto Serif Ethiopic** (all SIL Open Font License 1.1) are
+bundled at `apps/web/src/fonts/` and loaded via `next/font/local` — no
 third-party font request at build time or runtime (ADR-0012). The OFL license
 texts ship next to the files (`OFL.PlusJakartaSans.txt`,
-`OFL.NotoSansEthiopic.txt`).
+`OFL.NotoSansEthiopic.txt`, `OFL.IBMPlexSans.txt`, `OFL.SourceSerif4.txt`,
+`OFL.NotoSerifEthiopic.txt`). IBM Plex Sans, Source Serif 4 and Noto Serif
+Ethiopic are the marketing page's faces (the owner's reference design).
+
+**Phosphor Icons** (MIT) — five duotone-weight glyph paths on the marketing
+page's feature list, copied from the owner's design reference artboard.
+Upstream: https://phosphoricons.com
 
 **Noto Sans Ethiopic** static instances (Regular and Bold, Google Fonts cut with
 Basic Latin coverage) are bundled at `apps/api/assets/fonts/` under the SIL Open

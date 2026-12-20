@@ -39,6 +39,31 @@ const ethiopic = localFont({
   display: 'swap',
 });
 
+/*
+ * The marketing page's faces (same ADR-0012 rule: self-hosted, no network at
+ * build or runtime). IBM Plex Sans and Source Serif 4 are variable woff2s
+ * (latin subsets, full weight axis); Noto Serif Ethiopic 600 covers the Ge'ez
+ * month names in the exhibits. OFL texts sit next to the files in src/fonts.
+ */
+const plex = localFont({
+  src: '../fonts/IBMPlexSans-Variable-latin.woff2',
+  weight: '400 600',
+  variable: '--font-plex',
+  display: 'swap',
+});
+const sourceSerif = localFont({
+  src: '../fonts/SourceSerif4-Variable-latin.woff2',
+  weight: '500 600',
+  variable: '--font-serif4',
+  display: 'swap',
+});
+const serifEthiopic = localFont({
+  src: '../fonts/NotoSerifEthiopic-600-ethiopic.woff2',
+  weight: '600',
+  variable: '--font-serif-ethiopic',
+  display: 'swap',
+});
+
 export const metadata: Metadata = {
   title: 'Property Management',
   description: 'Commercial property management for property owners and landlords in Ethiopia',
@@ -76,7 +101,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // Font variables live on <html>: Tailwind sets the font stack on <html>
     // from --font-sans, which reads --font-jakarta / --font-ethiopic. On <body>
     // they resolve too late and the whole app falls back to system fonts.
-    <html lang="en" suppressHydrationWarning className={`${jakarta.variable} ${ethiopic.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`${jakarta.variable} ${ethiopic.variable} ${plex.variable} ${sourceSerif.variable} ${serifEthiopic.variable}`}>
       <body className="font-sans">
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
         <PreferencesProvider>

@@ -82,6 +82,9 @@ services:
     environment:
       DATABASE_URL: postgresql://pms:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}@db:5432/pms_prod
       API_PORT: '4000'
+      # Same root domain as the web service: the API builds workspace URLs for
+      # invite emails (slug.ROOT_DOMAIN/accept-invite).
+      ROOT_DOMAIN: ${ROOT_DOMAIN:-localhost}
     ports:
       # Loopback only — nginx (deploy/nginx/pms.conf) proxies api.example.com here.
       # If 4000 clashes with another app on this VPS, change only the LEFT side.
@@ -117,6 +120,11 @@ services:
     env_file: .env
     environment:
       PORT: '3000'
+      # The public root domain: each organization's workspace is served at
+      # slug.ROOT_DOMAIN (e.g. ROOT_DOMAIN=rentalo.addiskart.com today,
+      # rentalo.et once that domain is live). The middleware classifies the
+      # host; anything not matching is the main site.
+      ROOT_DOMAIN: ${ROOT_DOMAIN:-localhost}
     ports:
       - '127.0.0.1:3000:3000'
     depends_on:

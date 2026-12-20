@@ -18,7 +18,7 @@ import {
 import type { LanguageCode } from '@pms/calendar';
 import { createTranslator } from '@pms/i18n';
 
-import { webAppOrigin } from '../config.js';
+import { organizationWebUrl, webAppOrigin } from '../config.js';
 import { conflict, notFound } from '../lib/errors.js';
 import { generateRefreshToken, hashPassword } from '../lib/crypto.js';
 import { getEmailProvider } from '../providers/email/index.js';
@@ -50,12 +50,22 @@ export async function deliverInviteEmail(params: {
   role: Role;
   expiresAt: Date;
   organizationName: string;
+  /**
+   * The organization's workspace address label: the emailed button opens the
+   * organization's own host (`slug.ROOT_DOMAIN/accept-invite`), so the invitee
+   * verifies and signs in with their session cookie already on the right
+   * jar. Omitted (apex link) by callers without a slug.
+   */
+  organizationSlug?: string;
   inviterName: string;
   language: string;
 }): Promise<InviteEmailDelivery> {
   const language = (params.language as LanguageCode) ?? 'en';
   const translator = createTranslator({ language });
-  const link = `${webAppOrigin()}/accept-invite?token=${encodeURIComponent(params.token)}`;
+  const origin = params.organizationSlug
+    ? organizationWebUrl(params.organizationSlug)
+    : webAppOrigin();
+  const link = `${origin}/accept-invite?token=${encodeURIComponent(params.token)}`;
   const expiresAt = new Intl.DateTimeFormat(EMAIL_LOCALES[language] ?? 'en', {
     dateStyle: 'medium',
   }).format(params.expiresAt);

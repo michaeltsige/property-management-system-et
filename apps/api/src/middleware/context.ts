@@ -9,7 +9,7 @@ import type { AuthPrincipal } from '@pms/shared';
 
 import { newRequestId } from '../lib/crypto.js';
 import { logger } from '../lib/logger.js';
-import { unauthenticated } from '../lib/errors.js';
+import { forbidden, unauthenticated } from '../lib/errors.js';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -19,6 +19,12 @@ declare global {
       auth?: AuthPrincipal;
       /** Token id of the access token, useful for audit correlation. */
       tokenId?: string;
+      /**
+       * Workspace label when the request came in through a host-scoped web
+       * proxy (`slug.ROOT_DOMAIN`). Undefined on the apex, the API subdomain
+       * and every direct Bearer client. Set by {@link workspaceContext}.
+       */
+      orgSlug?: string;
     }
   }
 }
@@ -29,10 +35,46 @@ export function requestContext(req: Request, res: Response, next: NextFunction):
   next();
 }
 
+const ORG_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/**
+ * Workspace host scoping.
+ *
+ * The web app's proxy serves each organization at `slug.ROOT_DOMAIN` and sends
+ * `x-org-slug` with every forwarded request. The browser's own copy of that
+ * header is dropped by the proxy's forward allowlist, and direct API clients
+ * (the API subdomain, scripts, the future mobile app) never send it — so its
+ * presence means "this request claims to come from that workspace host".
+ *
+ * The value only ever *narrows* what a session may do: {@link requireAuth}
+ * rejects a token that was not issued for this exact workspace, and the portal
+ * and login flows use it to scope lookups. It can never widen access, so a
+ * forged copy from a non-browser client fails closed rather than open.
+ */
+export function workspaceContext(req: Request, _res: Response, next: NextFunction): void {
+  const raw = (req.header('x-org-slug') ?? '').trim().toLowerCase();
+  if (raw && raw.length <= 60 && ORG_SLUG_PATTERN.test(raw)) req.orgSlug = raw;
+  next();
+}
+
 /** Requires an authenticated principal; used on every route except health/auth. */
 export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
   if (!req.auth) {
     next(unauthenticated());
+    return;
+  }
+  // A host-scoped request must carry a session minted for that same workspace:
+  // the cookie jar on `acme.ROOT_DOMAIN` must never open `other.ROOT_DOMAIN`.
+  // Platform-only sessions (no membership) have no workspace and no business
+  // on an organization host either.
+  if (req.orgSlug && req.auth.organizationSlug !== req.orgSlug) {
+    next(
+      forbidden(
+        req.auth.organizationSlug === null
+          ? 'This page is a workspace. Platform operators sign in on the main site.'
+          : 'This session belongs to a different workspace. Sign in at your own workspace address.',
+      ),
+    );
     return;
   }
   next();

@@ -47,7 +47,10 @@ export function proxyDeps(overrides: Partial<ProxyDeps> = {}): ProxyDeps {
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-/** Request headers worth passing on. Anything absent here is dropped, by design. */
+/** Request headers worth passing on. Anything absent here is dropped, by design.
+ * `x-org-slug` is safe to forward: the middleware deletes the browser's copy
+ * and sets its own from the hostname, and the API only ever uses it to
+ * *narrow* what a session may do (see its `workspaceContext`). */
 const FORWARD_REQUEST_HEADERS = [
   'content-type',
   'accept',
@@ -56,6 +59,7 @@ const FORWARD_REQUEST_HEADERS = [
   'if-modified-since',
   'range',
   'x-request-id',
+  'x-org-slug',
 ];
 
 /** Response headers worth passing back. `set-cookie` is ours, not the API's. */
@@ -428,7 +432,16 @@ export async function handleApiProxy(request: Request, deps: ProxyDeps = proxyDe
 }
 
 type SessionAction =
-  'login' | 'register' | 'verify-email' | 'refresh' | 'logout' | 'me' | 'portal-request' | 'portal-verify';
+  | 'login'
+  | 'register'
+  | 'verify-email'
+  | 'workspace-handoff'
+  | 'workspace-handoff/redeem'
+  | 'refresh'
+  | 'logout'
+  | 'me'
+  | 'portal-request'
+  | 'portal-verify';
 
 async function readJsonBody(request: Request): Promise<Record<string, unknown> | null> {
   try {
@@ -469,7 +482,16 @@ async function sessionStart(
     `${deps.apiTarget}/api/v1/auth/${action}`,
     {
       method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      // On a workspace host the login is pinned to that workspace by the
+      // middleware-set x-org-slug (the API falls back to it when the body
+      // does not name an organization).
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+        ...(request.headers.get('x-org-slug')
+          ? { 'x-org-slug': request.headers.get('x-org-slug') as string }
+          : {}),
+      },
       body: JSON.stringify(body),
       cache: 'no-store',
     },
@@ -519,7 +541,13 @@ async function sessionPortalRequest(request: Request, deps: ProxyDeps): Promise<
     `${deps.apiTarget}/api/v1/portal/request-code`,
     {
       method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+        ...(request.headers.get('x-org-slug')
+          ? { 'x-org-slug': request.headers.get('x-org-slug') as string }
+          : {}),
+      },
       body: JSON.stringify(body),
       cache: 'no-store',
     },
@@ -540,7 +568,13 @@ async function sessionPortalVerify(request: Request, deps: ProxyDeps): Promise<R
     `${deps.apiTarget}/api/v1/portal/verify`,
     {
       method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+        ...(request.headers.get('x-org-slug')
+          ? { 'x-org-slug': request.headers.get('x-org-slug') as string }
+          : {}),
+      },
       body: JSON.stringify(body),
       cache: 'no-store',
     },
@@ -622,6 +656,69 @@ async function sessionMe(request: Request, deps: ProxyDeps): Promise<Response> {
   );
 }
 
+/**
+ * Mint a workspace handoff ticket: called on the main site right after login,
+ * with the fresh session cookie attached, so the browser can be redirected to
+ * the user's workspace host carrying the one-time ticket in the URL.
+ */
+async function sessionWorkspaceHandoff(request: Request, deps: ProxyDeps): Promise<Response> {
+  const { accessToken } = readSessionTokens(request);
+  if (!accessToken) return jsonProblem(401, 'NO_SESSION', 'There is no session to hand off.');
+
+  const upstream = await callUpstream(
+    `${deps.apiTarget}/api/v1/auth/workspace-handoff`,
+    {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        authorization: `Bearer ${accessToken}`,
+        ...(request.headers.get('x-org-slug')
+          ? { 'x-org-slug': request.headers.get('x-org-slug') as string }
+          : {}),
+      },
+      cache: 'no-store',
+    },
+    deps,
+  );
+  return toClientResponse(upstream, []);
+}
+
+/**
+ * Redeem a handoff ticket on the workspace host: the API's answer carries
+ * tokens, which become HttpOnly cookies on *this* host exactly like a login,
+ * and only identity crosses to the browser.
+ */
+async function sessionWorkspaceHandoffRedeem(request: Request, deps: ProxyDeps): Promise<Response> {
+  const body = await readJsonBody(request);
+  if (!body) return jsonProblem(400, 'INVALID_BODY', 'Expected a JSON request body.');
+
+  const upstream = await callUpstream(
+    `${deps.apiTarget}/api/v1/auth/workspace-handoff/redeem`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+        ...(request.headers.get('x-org-slug')
+          ? { 'x-org-slug': request.headers.get('x-org-slug') as string }
+          : {}),
+      },
+      body: JSON.stringify(body),
+      cache: 'no-store',
+    },
+    deps,
+  );
+  if (!upstream.ok) return toClientResponse(upstream, []);
+
+  const payload = (await upstream.json()) as LoginPayload;
+  if (!payload.tokens?.accessToken) {
+    return jsonProblem(502, 'UPSTREAM_INVALID', 'The API did not return a session.');
+  }
+
+  const secure = isSecureRequest(request, deps.env);
+  return jsonResponse(publicSession(payload), 200, sessionCookies(payload.tokens, secure, deps.env));
+}
+
 /** Entry point for `app/api/session/[...action]/route.ts`. */
 export async function handleSession(request: Request, deps: ProxyDeps = proxyDeps()): Promise<Response> {
   const csrf = checkCsrf(request, deps.env);
@@ -639,6 +736,10 @@ export async function handleSession(request: Request, deps: ProxyDeps = proxyDep
     case 'register':
     case 'verify-email':
       return sessionStart(request, deps, action);
+    case 'workspace-handoff':
+      return sessionWorkspaceHandoff(request, deps);
+    case 'workspace-handoff/redeem':
+      return sessionWorkspaceHandoffRedeem(request, deps);
     case 'portal-request':
       return sessionPortalRequest(request, deps);
     case 'portal-verify':

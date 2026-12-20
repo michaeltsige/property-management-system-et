@@ -25,7 +25,7 @@ declare global {
 import { getConfig } from './config.js';
 import { logger } from './lib/logger.js';
 import { attachPrincipal } from './middleware/auth.js';
-import { requestContext, logRequestCompletion } from './middleware/context.js';
+import { requestContext, workspaceContext, logRequestCompletion } from './middleware/context.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
 import { apiRouter } from './routes/index.js';
 import { healthRouter } from './routes/health.js';
@@ -84,6 +84,7 @@ export function createApp(): Express {
   );
 
   app.use(requestContext);
+  app.use(workspaceContext);
   app.use((req, res, next) => {
     const startedAt = Date.now();
     res.on('finish', () => logRequestCompletion(req, res, startedAt));

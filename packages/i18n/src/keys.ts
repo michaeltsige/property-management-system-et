@@ -890,6 +890,25 @@ export const EN_CATALOG = {
   'platform.subscription.period_end': 'Period ends',
   'platform.subscription.notes': 'Notes',
   'platform.subscription.none': 'No subscription row yet — create one below.',
+  // Workspace door and handoff (subdomain model); machine drafts, not yet reviewed.
+  'workspace.copy_address': "Copy",
+  'workspace.address_copied': "Copied.",
+  'workspace.door_hint': 'Sign in to your workspace, or open the tenant portal.',
+  'workspace.staff_sign_in': 'Staff sign in',
+  'workspace.tenant_portal': 'Tenant portal',
+  'workspace.not_found_title': 'No workspace at this address',
+  'workspace.not_found_body': 'Check the address, or go back to the main site.',
+  'workspace.not_found_alert': 'There is no workspace at this address. Check it for typos and try again.',
+  'workspace.back_to_main_site': 'Go to the main site',
+  'workspace.handoff_title': 'Opening your workspace',
+  'workspace.handoff_pending': 'Signing you in on this workspace.',
+  'workspace.handoff_invalid': 'This sign-in link is no longer valid. Sign in instead.',
+  'onboarding.workspace_address': 'Workspace address',
+  'onboarding.workspace_address_hint': 'Your workspace will live at this address. Lower-case letters, numbers and single dashes.',
+  'onboarding.workspace_available': 'This address is available.',
+  'onboarding.workspace_taken': 'This address is taken. Try another one.',
+  'onboarding.workspace_reserved': 'This address is reserved. Try another one.',
+  'onboarding.workspace_invalid': 'Use lower-case letters, numbers and single dashes.',
 } as const;
 
 export type TranslationKey = keyof typeof EN_CATALOG;

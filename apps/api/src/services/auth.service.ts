@@ -20,14 +20,15 @@
 
 import type { z } from 'zod';
 import type { PrismaClient } from '@prisma/client';
+import { createHash, randomBytes } from 'node:crypto';
 
-import { DEFAULT_ORG_SETTINGS, PLAN_DEFS, signupBillingSchema, type Role } from '@pms/shared';
+import { DEFAULT_ORG_SETTINGS, PLAN_DEFS, isReservedOrgSlug, signupBillingSchema, type Role } from '@pms/shared';
 import type { CalendarKind, LanguageCode } from '@pms/calendar';
 import type { CurrencyCode } from '@pms/shared';
 import { createTranslator, type TranslationKey } from '@pms/i18n';
 
-import { getConfig, webAppOrigin } from '../config.js';
-import { conflict, emailNotVerified, forbidden, notFound, unauthenticated } from '../lib/errors.js';
+import { getConfig, organizationWebUrl, webAppOrigin } from '../config.js';
+import { businessRule, conflict, emailNotVerified, forbidden, notFound, unauthenticated } from '../lib/errors.js';
 import {
   generateEmailCode,
   generateRefreshToken,
@@ -87,11 +88,24 @@ async function uniqueSlug(prisma: PrismaClient, preferred: string): Promise<stri
   let candidate = preferred;
   let suffix = 1;
   // Slugs are user-visible, so keep them readable rather than appending a uuid.
-  while (await prisma.organization.findUnique({ where: { slug: candidate } })) {
+  // Reserved labels (api, www, mail, …) are skipped exactly like taken ones: a
+  // workspace address can never collide with platform infrastructure.
+  while ((await prisma.organization.findUnique({ where: { slug: candidate } })) !== null || isReservedOrgSlug(candidate)) {
     suffix += 1;
     candidate = `${preferred}-${suffix}`;
   }
   return candidate;
+}
+
+/** Why a workspace address cannot be used: free, another organization's, or the platform's. */
+export type WorkspaceAddressStatus = 'available' | 'taken' | 'reserved';
+
+export async function workspaceAddressStatus(
+  prisma: PrismaClient,
+  slug: string,
+): Promise<WorkspaceAddressStatus> {
+  if (isReservedOrgSlug(slug)) return 'reserved';
+  return (await prisma.organization.findUnique({ where: { slug } })) ? 'taken' : 'available';
 }
 
 // ---------------------------------------------------------------------------
@@ -193,6 +207,15 @@ export async function registerOrganization(input: RegisterInput, meta: { request
 
   const existing = await prisma.user.findUnique({ where: { email: input.email } });
   if (existing) throw conflict('An account with this email already exists');
+
+  // An explicitly chosen address must be both well-formed (schema) and not one
+  // of the labels the platform keeps for itself; auto-generated ones are only
+  // ever assigned from what is left after both checks.
+  if (input.organizationSlug && isReservedOrgSlug(input.organizationSlug)) {
+    throw businessRule('That address is reserved. Choose another one.', {
+      fields: [{ path: 'organizationSlug', message: 'This address is reserved' }],
+    });
+  }
 
   const passwordHash = await hashPassword(input.password);
   const slug = await uniqueSlug(prisma, input.organizationSlug ?? slugify(input.organizationName));
@@ -322,7 +345,12 @@ export async function registerOrganization(input: RegisterInput, meta: { request
   });
 
   return {
-    organization: { id: organization.id, name: organization.name, slug: organization.slug },
+    organization: {
+      id: organization.id,
+      name: organization.name,
+      slug: organization.slug,
+      workspaceUrl: organizationWebUrl(organization.slug),
+    },
     user: { id: user.id, email: user.email, fullName: user.fullName, isPlatformAdmin },
     verificationRequired: true as const,
     devVerificationCode: devCode(code),
@@ -486,6 +514,7 @@ export async function login(
       id: membership.organization.id,
       name: membership.organization.name,
       slug: membership.organization.slug,
+      workspaceUrl: organizationWebUrl(membership.organization.slug),
       calendar: membership.organization.calendar,
       currency: membership.organization.currency,
     },
@@ -701,6 +730,140 @@ export async function acceptInvite(
       id: membership.organization.id,
       name: membership.organization.name,
       slug: membership.organization.slug,
+      workspaceUrl: organizationWebUrl(membership.organization.slug),
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Workspace handoff tickets
+// ---------------------------------------------------------------------------
+
+/** A ticket is only a bridge between two hosts of this deployment, never a login: two minutes is plenty. */
+const WORKSPACE_HANDOFF_TTL_MS = 120_000;
+
+/**
+ * Mint a one-time ticket that moves a just-created session to the user's
+ * workspace host. The apex and `slug.ROOT_DOMAIN` are different origins with
+ * separate cookie jars (cookies are host-only by design), so signup/login on
+ * the main site hands the browser a ticket and redirects to
+ * `slug.ROOT_DOMAIN/workspace-handoff?ticket=…`, which trades it for a session
+ * cookie set on that exact host.
+ *
+ * The ticket is stored as a SHA-256 hash, is single-use (see the atomic
+ * `updateMany` in {@link redeemWorkspaceHandoffTicket}) and expires in two
+ * minutes — the time it takes a redirect to land, no more.
+ */
+export async function createWorkspaceHandoffTicket(
+  principal: { userId: string; organizationId: string },
+  meta: { requestId?: string; ip?: string; userAgent?: string },
+): Promise<string> {
+  const prisma = getPrisma();
+  const ticket = randomBytes(32).toString('base64url');
+  // Piggyback cleanup: anything older than a day is long dead (TTL is two
+  // minutes) and there is no reason to keep the row around.
+  await prisma.sessionHandoffTicket.deleteMany({
+    where: { createdAt: { lt: new Date(Date.now() - 24 * 60 * 60_000) } },
+  });
+  await prisma.sessionHandoffTicket.create({
+    data: {
+      codeHash: createHash('sha256').update(ticket).digest('hex'),
+      userId: principal.userId,
+      organizationId: principal.organizationId,
+      expiresAt: new Date(Date.now() + WORKSPACE_HANDOFF_TTL_MS),
+      userAgent: meta.userAgent ?? null,
+      ipAddress: meta.ip ?? null,
+    },
+  });
+  await recordAudit(prisma, {
+    organizationId: principal.organizationId,
+    actorUserId: principal.userId,
+    action: 'login',
+    entityType: 'User',
+    entityId: principal.userId,
+    after: { event: 'workspace_handoff_issued' },
+    requestId: meta.requestId ?? null,
+    ipAddress: meta.ip ?? null,
+  });
+  return ticket;
+}
+
+/**
+ * Trade a workspace handoff ticket for a session, as if the user had typed
+ * their password on the workspace host. Reuses the login path's checks (active
+ * user, active membership, active organization) and its response shape.
+ */
+export async function redeemWorkspaceHandoffTicket(
+  ticket: string,
+  meta: { requestId?: string; ip?: string; userAgent?: string },
+) {
+  const prisma = getPrisma();
+  const codeHash = createHash('sha256').update(ticket).digest('hex');
+
+  // Single-use, atomically: the update matches only while the ticket is live,
+  // so two parallel redeems cannot both succeed.
+  const redeemed = await prisma.sessionHandoffTicket.updateMany({
+    where: { codeHash, usedAt: null, expiresAt: { gt: new Date() } },
+    data: { usedAt: new Date() },
+  });
+  if (redeemed.count !== 1) {
+    throw unauthenticated('This sign-in link is no longer valid. Sign in instead.');
+  }
+
+  const row = await prisma.sessionHandoffTicket.findUnique({ where: { codeHash } });
+  if (!row) throw unauthenticated('This sign-in link is no longer valid. Sign in instead.');
+
+  const user = await prisma.user.findUnique({ where: { id: row.userId } });
+  const membership = await prisma.membership.findUnique({
+    where: { organizationId_userId: { organizationId: row.organizationId, userId: row.userId } },
+    include: { organization: true },
+  });
+
+  if (!user || !user.isActive || !membership || membership.status !== 'active') {
+    throw unauthenticated('This sign-in link is no longer valid. Sign in instead.');
+  }
+  if (membership.organization.status !== 'active' || membership.organization.deletedAt) {
+    throw forbidden('This organization is not active');
+  }
+
+  const tokens = await issueTokens(
+    user.id,
+    membership.organizationId,
+    membership.role as Role,
+    user.email,
+    user.isPlatformAdmin,
+    meta,
+  );
+
+  await recordAudit(prisma, {
+    organizationId: membership.organizationId,
+    actorUserId: user.id,
+    action: 'login',
+    entityType: 'User',
+    entityId: user.id,
+    after: { outcome: 'success', session: 'workspace_handoff' },
+    requestId: meta.requestId ?? null,
+    ipAddress: meta.ip ?? null,
+  });
+
+  return {
+    tokens,
+    role: membership.role,
+    user: {
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      calendar: (user.calendar ?? membership.organization.calendar) as CalendarKind,
+      language: user.language as LanguageCode,
+      isPlatformAdmin: user.isPlatformAdmin,
+    },
+    organization: {
+      id: membership.organization.id,
+      name: membership.organization.name,
+      slug: membership.organization.slug,
+      workspaceUrl: organizationWebUrl(membership.organization.slug),
+      calendar: membership.organization.calendar,
+      currency: membership.organization.currency,
     },
   };
 }
@@ -789,6 +952,7 @@ export async function verifyEmail(
       id: membership.organization.id,
       name: membership.organization.name,
       slug: membership.organization.slug,
+      workspaceUrl: organizationWebUrl(membership.organization.slug),
       calendar: membership.organization.calendar,
       currency: membership.organization.currency,
     },

@@ -105,7 +105,7 @@ organizationsRouter.post(
       // Email the accept link; a mail outage never fails the invite — the
       // single-use token rides along in the response for hand-over either way.
       const [organization, inviter, invitee] = await Promise.all([
-        prisma.organization.findUnique({ where: { id: organizationId }, select: { name: true } }),
+        prisma.organization.findUnique({ where: { id: organizationId }, select: { name: true, slug: true } }),
         prisma.user.findUnique({ where: { id: actorUserId }, select: { fullName: true } }),
         prisma.user.findUnique({ where: { email: result.invite.email }, select: { language: true } }),
       ]);
@@ -117,6 +117,8 @@ organizationsRouter.post(
               role: req.body.role as Role,
               expiresAt: result.invite.expiresAt,
               organizationName: organization.name,
+              // The invite button opens the workspace's own sign-in door.
+              organizationSlug: organization.slug,
               inviterName: inviter.fullName,
               language: invitee?.language ?? 'en',
             })
@@ -148,7 +150,7 @@ organizationsRouter.post(
         membershipId: pstr(req, 'membershipId'),
       });
       const [organization, inviter, invitee] = await Promise.all([
-        prisma.organization.findUnique({ where: { id: organizationId }, select: { name: true } }),
+        prisma.organization.findUnique({ where: { id: organizationId }, select: { name: true, slug: true } }),
         prisma.user.findUnique({ where: { id: actorUserId }, select: { fullName: true } }),
         prisma.user.findUnique({ where: { email: result.invite.email }, select: { language: true } }),
       ]);
@@ -160,6 +162,8 @@ organizationsRouter.post(
               role: result.invite.role,
               expiresAt: result.invite.expiresAt,
               organizationName: organization.name,
+              // The invite button opens the workspace's own sign-in door.
+              organizationSlug: organization.slug,
               inviterName: inviter.fullName,
               language: invitee?.language ?? 'en',
             })

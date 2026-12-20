@@ -17,22 +17,29 @@ import {
   resendVerificationSchema,
   resetPasswordSchema,
   verifyEmailSchema,
+  workspaceAvailabilitySchema,
+  workspaceHandoffRedeemSchema,
 } from '@pms/shared';
 
 import { getConfig } from '../config.js';
+import { getPrisma } from '../lib/prisma.js';
+import { str } from '../lib/query.js';
 import { createRateLimiter } from '../middleware/rate-limit.js';
 import { validate } from '../middleware/validate.js';
 import { requireAuth } from '../middleware/context.js';
 import {
   acceptInvite,
+  createWorkspaceHandoffTicket,
   forgotPassword,
   login,
   logout,
+  redeemWorkspaceHandoffTicket,
   refresh,
   registerOrganization,
   resendVerification,
   resetPassword,
   verifyEmail,
+  workspaceAddressStatus,
 } from '../services/auth.service.js';
 
 const config = getConfig();
@@ -59,11 +66,16 @@ authRouter.post('/register', authRateLimiter, validate({ body: registerSchema })
 
 authRouter.post('/login', authRateLimiter, validate({ body: loginSchema }), async (req, res, next) => {
   try {
-    const result = await login(req.body, {
-      requestId: req.requestId,
-      ip: req.ip ?? undefined,
-      userAgent: req.header('user-agent') ?? undefined,
-    });
+    // On a workspace host (`slug.ROOT_DOMAIN`) the proxy sends x-org-slug; that
+    // pins the login to exactly this workspace unless the user named another one.
+    const result = await login(
+      { ...req.body, organizationSlug: req.body.organizationSlug ?? req.orgSlug },
+      {
+        requestId: req.requestId,
+        ip: req.ip ?? undefined,
+        userAgent: req.header('user-agent') ?? undefined,
+      },
+    );
     res.json(result);
   } catch (error) {
     next(error);
@@ -155,6 +167,73 @@ authRouter.post(
   async (req, res, next) => {
     try {
       res.json(await forgotPassword(req.body));
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+/**
+ * Workspace address availability, used by the signup form as the owner types.
+ * A dedicated limiter, not the auth one: this endpoint is polled per keystroke,
+ * and an availability probe should never lock someone out of signing in.
+ */
+const availabilityRateLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 120,
+  message: 'Too many address checks. Please try again in a minute.',
+});
+
+authRouter.get(
+  '/workspace-availability',
+  availabilityRateLimiter,
+  validate({ query: workspaceAvailabilitySchema }),
+  async (req, res, next) => {
+    try {
+      const slug = str(req.query.slug);
+      const status = await workspaceAddressStatus(getPrisma(), slug ?? '');
+      res.json({ slug, status });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+/**
+ * Mint a one-time ticket that carries the current session to the caller's
+ * workspace host. Signup/login on the main site redirect to
+ * `slug.ROOT_DOMAIN/workspace-handoff?ticket=…` which redeems it.
+ */
+authRouter.post('/workspace-handoff', requireAuth, async (req, res, next) => {
+  try {
+    if (!req.auth || req.auth.organizationId === null) {
+      // Platform-only operators have no workspace to hand off to.
+      res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'This session has no workspace.' } });
+      return;
+    }
+    const ticket = await createWorkspaceHandoffTicket(
+      { userId: req.auth.userId, organizationId: req.auth.organizationId },
+      { requestId: req.requestId, ip: req.ip ?? undefined },
+    );
+    res.json({ ticket });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/** Trade a workspace handoff ticket for a session on this host. */
+authRouter.post(
+  '/workspace-handoff/redeem',
+  authRateLimiter,
+  validate({ body: workspaceHandoffRedeemSchema }),
+  async (req, res, next) => {
+    try {
+      const result = await redeemWorkspaceHandoffTicket(req.body.ticket, {
+        requestId: req.requestId,
+        ip: req.ip ?? undefined,
+        userAgent: req.header('user-agent') ?? undefined,
+      });
+      res.json(result);
     } catch (error) {
       next(error);
     }
