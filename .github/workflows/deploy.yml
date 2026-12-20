@@ -9,6 +9,7 @@
 #     over a CI runner),
 #   - dumps the database to ~/backups before anything changes,
 #   - verifies /health/ready on the api and through the web proxy afterwards,
+#   - seeds the operator organization's starter portfolio (idempotent, §3b),
 #   - rolls back to the previous images if the health check never passes.
 # A rollback does NOT undo database migrations — keep migrations additive.
 #
@@ -121,13 +122,20 @@ jobs:
             exit 1
           fi
 
+          # 5) content seed — fills the operator organization with a starter
+          #    portfolio (README §3b). Idempotent and converging, never prints
+          #    secrets; a failure here warns but does not fail the deploy.
+          #    Disable permanently with SEED_SKIP_CONTENT=1 in deploy/.env.
+          $C run --rm migrate sh -c "tsx prisma/seed-content.ts" \
+            || echo "warning: content seed failed (non-fatal) — see the migrate output above"
+
           docker image prune -f --filter "label=com.docker.compose.project=pms"
           $C ps
           rm -f -- "$0"
           EOF
 
           bytes=$(wc -c < "$REMOTE_SCRIPT")
-          echo "remote script: ${bytes} bytes (full script is ~1.7 KB)"
+          echo "remote script: ${bytes} bytes (full script is ~1.9 KB)"
           # A truncated heredoc once deployed nothing while the job still
           # reported success. Gate on the byte count and the last line, so
           # truncation anywhere fails loudly here, before anything ships.

@@ -151,13 +151,14 @@ operator's own organization ("Rentalo HQ" by default; kept separate from the
 demo organization, which the same command loads), attaches both as owners so
 operator sign-in lands in the organization app with the Platform group in the
 nav rail, wires the demo tenant's portal to the SMSEthiopia-whitelisted
-number, and gives both organizations a Growth subscription (the operator org
-is internal and priced null, so console MRR counts only real customers):
+number, gives both organizations a Growth subscription (the operator org is
+internal and priced null, so console MRR counts only real customers), and
+loads the operator organization's starter portfolio (§3b):
 
 ```bash
 docker compose -f deploy/docker-compose.prod.yml run --rm \
   -e SEED_DEMO_PHONE=+251900644465 \
-  migrate sh -c "tsx prisma/seed.ts && tsx prisma/seed-prod.ts"
+  migrate sh -c "tsx prisma/seed.ts && tsx prisma/seed-prod.ts && tsx prisma/seed-content.ts"
 ```
 
 Environment it reads: `SEED_DEMO_PHONE` (the SMSEthiopia-whitelisted number),
@@ -171,6 +172,46 @@ platform flag is ensured and missing memberships are attached), and the
 password is printed only for accounts created in that run. An operator account
 that already belongs to another organization is left exactly where it is —
 one account, one organization.
+
+### 3b. Operator portfolio content seed (automatic on every deploy)
+
+`prisma/seed-content.ts` fills the operator organization — the same
+"Rentalo HQ" / `SEED_OWNER_ORG_NAME` / `SEED_OWNER_ORG_SLUG` knobs as §3a —
+with a realistic starter portfolio: five Addis Ababa properties (~26 units
+across Bole, Kazanchis, Old Airport, Gerji and Saris), ~24 tenants with
+portal accounts, leases billed in the Ethiopian calendar with thirteen
+periods of charges and payments (reliable payers, a late payer, partial
+payers, one tenant in arrears), vendors, work orders and notices — so the
+PMS opens on a portfolio that looks run, not installed. All names, phone
+numbers, employers and ID numbers are synthetic; amounts are plausible
+market rates, not appraisals.
+
+The deploy workflow (§8) runs it automatically after the health check on
+every deploy, and it is safe there because it never creates credentials and
+never prints secrets — operator accounts still come from §3a or the signup
+flow (accounts created later are attached to the already-populated
+organization on the next run). Manual run:
+
+```bash
+docker compose -f deploy/docker-compose.prod.yml run --rm migrate sh -c "tsx prisma/seed-content.ts"
+```
+
+Properties of the seed:
+
+- **Idempotent and converging.** The portfolio itself is written in one
+  transaction guarded by "the organization has no properties yet" — an
+  organization that already has content (real or demo) is never touched.
+  Charges, payments, enrolments and notifications re-derive from the database
+  on every run and resume exactly where an interrupted run stopped; nothing
+  is ever double-credited.
+- **No secrets.** No accounts, passwords or tokens are created or printed.
+- **Disable it:** `SEED_SKIP_CONTENT=1` in `deploy/.env` (it is read inside
+  the container), or remove step 5 in `.github/workflows/deploy.yml`.
+- **Start over:** the seed only writes into an organization it recognizes as
+  empty. To reseed from scratch, delete the organization row (memberships
+  cascade; the operator accounts survive) and run the seed again:
+  `docker compose -f deploy/docker-compose.prod.yml exec db psql -U pms pms_prod -c "delete from \"Organization\" where slug = 'rentalo-hq';"`
+  then re-run the command above.
 
 ## 4. nginx + TLS
 

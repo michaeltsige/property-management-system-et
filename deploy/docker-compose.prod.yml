@@ -52,7 +52,9 @@ services:
   # -------------------------------------------------------------------------
   # One-shot migration runner. Runs on every `up -d` BEFORE api/worker start
   # (they wait for it); `prisma migrate deploy` is idempotent, so an already
-  # migrated database costs a few seconds only. Seeding is manual — see README.
+  # migrated database costs a few seconds only. Demo seeding is manual
+  # (README §3/§3a); the operator content seed runs from the deploy pipeline
+  # through this same image (README §3b).
   # -------------------------------------------------------------------------
   migrate:
     build:
