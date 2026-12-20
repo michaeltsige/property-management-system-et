@@ -10,6 +10,7 @@ import { api } from '@/lib/api';
 import { formatAmount, formatDate, formatPeriodKey, statusTone } from '@/lib/format';
 import { useAsync } from '@/lib/hooks';
 import { usePreferences } from '@/lib/preferences';
+import { usePropertyContext } from '@/lib/property-context';
 import { cn } from '@/lib/utils';
 
 import { PageHeader } from '@/components/app-shell';
@@ -45,20 +46,30 @@ export default function ReportsPage() {
   const today = todayIn(calendar);
   const [tab, setTab] = useState<Tab>('rent_roll');
   const [periodKey, setPeriodKey] = useCalendarPeriod(calendar);
+  // The sidebar "Property scope" reframes every report tab — same display
+  // filter the list screens apply locally.
+  const [propertyContext] = usePropertyContext();
+  const scope = propertyContext ? `&propertyId=${propertyContext}` : '';
 
   const currency = session?.organization.currency ?? 'ETB';
   const rentRoll = useAsync(
-    () => api.rentRoll(`?periodKey=${periodKey}&calendar=${calendar}`),
-    [periodKey, calendar, tab],
+    () => api.rentRoll(`?periodKey=${periodKey}&calendar=${calendar}${scope}`),
+    [periodKey, calendar, propertyContext, tab],
   );
-  const arrears = useAsync(() => api.arrears(), [tab]);
-  const occupancy = useAsync(() => api.occupancy(), [tab]);
+  const arrears = useAsync(
+    () => api.arrears(propertyContext ? `?propertyId=${propertyContext}` : ''),
+    [propertyContext, tab],
+  );
+  const occupancy = useAsync(
+    () => api.occupancy(`?periodKey=${periodKey}&calendar=${calendar}${scope}`),
+    [periodKey, calendar, propertyContext, tab],
+  );
   const collections = useAsync(
     async () => ({
       requestedCalendar: calendar,
-      ...(await api.collections(`?calendar=${calendar}&months=13`)),
+      ...(await api.collections(`?calendar=${calendar}&months=12${scope}`)),
     }),
-    [tab, calendar],
+    [tab, calendar, propertyContext],
   );
 
   function exportCsv(filename: string, rows: (string | number)[][], header: string[]) {

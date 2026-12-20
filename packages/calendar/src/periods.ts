@@ -2,7 +2,9 @@
  * Monthly billing periods.
  *
  * A lease carries a `billing_calendar`. Rent is charged per *month of that
- * calendar*: 12 months of 30 days, plus Pagume (5/6 days) for Ethiopian leases.
+ * calendar*: 12 months of 30 days for Ethiopian leases, and month 12
+ * (Nehasse) carries the Pagume tail — month 13 never bills and never appears
+ * in the schedule (see `BILLING_MONTHS_PER_YEAR` below).
  *
  * Period keys are stable strings (`"2019-01"`) and are paired with a unique
  * database constraint on `(lease_id, period_key)` so that generating charges
@@ -18,7 +20,7 @@ import {
   MONTHS_PER_YEAR,
   monthName,
 } from './civil.js';
-import { ethiopianToJdn, jdnToEthiopian } from './ethiopian.js';
+import { ethiopianDaysInMonth, ethiopianToJdn, jdnToEthiopian } from './ethiopian.js';
 import { jdnToGregorian } from './jdn.js';
 import type { BillingPeriod, CalendarKind, CivilDate, LanguageCode } from './types.js';
 
@@ -175,4 +177,86 @@ export function gregorianPeriodOfJdn(jdn: number): BillingPeriod {
 /** JDN of 1 Meskerem of an Ethiopian year (helper for year filters). */
 export function ethiopianYearStartJdn(year: number): number {
   return ethiopianToJdn(year, 1, 1);
+}
+
+/**
+ * Billing months per calendar year.
+ *
+ * The Ethiopian *civil* year has 13 months, but its *schedule* has twelve
+ * billing periods: Pagume (month 13, 5–6 days) is real time that the ledger
+ * bills nobody for — those days ride free at the tail of the Nehasse cycle
+ * (see `apps/api/src/services/charges.ts`). Since the owner decision of
+ * 2026-12-21 the schedule surfaces never show a Pagume column at all: charts,
+ * period pickers and seed backfills enumerate the billed months only.
+ *
+ * `MONTHS_PER_YEAR` stays 13 for civil dates (a date can still fall on Pagume 3
+ * and must display); this constant is for *billing* arithmetic.
+ */
+export const BILLING_MONTHS_PER_YEAR: Record<CalendarKind, number> = {
+  ethiopian: 12,
+  gregorian: 12,
+};
+
+/**
+ * Fold a period onto the billed-month axis: a Pagume period IS the Nehasse
+ * billing period (month 12), because that is the cycle its days ride with.
+ * Gregorian periods and months 1–12 pass through unchanged.
+ */
+export function toBilledPeriod(period: BillingPeriod): BillingPeriod {
+  if (period.calendar === 'ethiopian' && period.month === 13) {
+    return { calendar: period.calendar, year: period.year, month: 12, key: periodKey(period.year, 12) };
+  }
+  return period;
+}
+
+/** The billed period a date falls in — Pagume days count in Nehasse. */
+export function billedPeriodForDate(civil: CivilDate): BillingPeriod {
+  return toBilledPeriod(periodForDate(civil));
+}
+
+/**
+ * Shift a period by whole billing periods (± months on the 12-month billed
+ * axis), never landing on Pagume. `toBilledPeriod` first, so a Pagume input
+ * counts as the Nehasse period it rides with.
+ */
+export function shiftBilledPeriod(period: BillingPeriod, months: number): BillingPeriod {
+  const base = toBilledPeriod(period);
+  const perYear = BILLING_MONTHS_PER_YEAR[base.calendar];
+  const index = base.month - 1 + months;
+  const yearShift = Math.floor(index / perYear);
+  const month = index - yearShift * perYear + 1;
+  const year = base.year + yearShift;
+  return { calendar: base.calendar, year, month, key: periodKey(year, month) };
+}
+
+/**
+ * Absolute JDN range of a **billed** period. Identical to `periodJdnRange`
+ * except for the Ethiopian Nehasse period, whose billed cycle runs through the
+ * last day of Pagume (Nehasse 1 → Pagume 5/6) — the same span the charge
+ * generator bills one month of rent over. Payment/lease windows computed from
+ * this range therefore never drop the Pagume days.
+ */
+export function billedPeriodJdnRange(period: BillingPeriod): {
+  startJdn: number;
+  endJdnExclusive: number;
+} {
+  const base = toBilledPeriod(period);
+  const startJdn = civilToJdn(periodStart(base));
+  let length = periodLengthDays(base);
+  if (base.calendar === 'ethiopian' && base.month === 12) {
+    length += ethiopianDaysInMonth(base.year, 13);
+  }
+  return { startJdn, endJdnExclusive: startJdn + length };
+}
+
+/**
+ * First and last civil day of a **billed** period, for date-range queries:
+ * Ethiopian Nehasse runs Nehasse 1 → Pagume 5/6 (see `billedPeriodJdnRange`).
+ */
+export function billedPeriodSpan(period: BillingPeriod): { from: CivilDate; to: CivilDate } {
+  const { startJdn, endJdnExclusive } = billedPeriodJdnRange(period);
+  return {
+    from: jdnToCivil(startJdn, period.calendar),
+    to: jdnToCivil(endJdnExclusive - 1, period.calendar),
+  };
 }

@@ -22,12 +22,15 @@ describe('LandingPage', () => {
     expect(screen.getAllByText(/bole\.localhost/).length).toBeGreaterThan(0);
   });
 
-  it("lists all thirteen billing months, Ge'ez first, English beneath", () => {
+  it("lists the twelve billed months, Ge'ez first, English beneath — no Pagume column", () => {
     const { container } = render(<LandingPage />);
     const text = textOf(container);
-    for (const name of ['መስከረም', 'ታኅሣሥ', 'ጳጉሜን', 'Meskerem', 'Tahsas', 'Pagume']) {
+    for (const name of ['መስከረም', 'ታኅሣሥ', 'ነሐሴ', 'Meskerem', 'Tahsas', 'Nehase']) {
       expect(text).toContain(name);
     }
+    // Pagume rides free with Nehasse and is never a schedule column of its own.
+    expect(text).not.toContain('ጳጉሜን');
+    expect(text).not.toContain('Pagume');
     // The exhibit's month must match the Ge'ez month the Ge'ez name refers to.
     expect(screen.getByText('Tahsas 2019')).toBeTruthy();
   });

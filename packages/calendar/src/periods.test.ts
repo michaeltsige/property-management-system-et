@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { addDays, addMonths, convertCivil, differenceInDays, monthName } from './civil.js';
-import type { CivilDate } from './types.js';
+import type { BillingPeriod, CivilDate } from './types.js';
 import {
+  billedPeriodForDate,
+  billedPeriodJdnRange,
+  billedPeriodSpan,
+  BILLING_MONTHS_PER_YEAR,
   comparePeriods,
   dueDateForPeriod,
   MONTHS_PER_YEAR,
@@ -16,7 +20,9 @@ import {
   periodLengthDays,
   periodsBetween,
   previousPeriod,
+  shiftBilledPeriod,
   shiftPeriod,
+  toBilledPeriod,
 } from './periods.js';
 
 const et = (year: number, month: number, day: number): CivilDate => ({
@@ -174,5 +180,83 @@ describe('date arithmetic that protects Pagume', () => {
     expect(convertCivil(gc(2023, 9, 11), 'ethiopian')).toEqual(et(2015, 13, 6));
     expect(convertCivil(et(2015, 13, 6), 'gregorian')).toEqual(gc(2023, 9, 11));
     expect(convertCivil(gc(2024, 9, 11), 'ethiopian')).toEqual(et(2017, 1, 1));
+  });
+});
+
+describe('billed periods (Pagume never bills and never shows in the schedule)', () => {
+  it('bills twelve months per year in both calendars', () => {
+    expect(BILLING_MONTHS_PER_YEAR.ethiopian).toBe(12);
+    expect(BILLING_MONTHS_PER_YEAR.gregorian).toBe(12);
+    // The civil calendar still has 13 real months — dates may fall in Pagume.
+    expect(MONTHS_PER_YEAR.ethiopian).toBe(13);
+  });
+
+  it('folds a Pagume period onto Nehasse', () => {
+    expect(toBilledPeriod({ calendar: 'ethiopian', year: 2018, month: 13, key: '2018-13' })).toEqual({
+      calendar: 'ethiopian',
+      year: 2018,
+      month: 12,
+      key: '2018-12',
+    });
+    // Month 12 and Gregorian periods pass through untouched (same object).
+    const nehasse: BillingPeriod = { calendar: 'ethiopian', year: 2018, month: 12, key: '2018-12' };
+    expect(toBilledPeriod(nehasse)).toBe(nehasse);
+  });
+
+  it('places a Pagume day in the Nehasse billed period', () => {
+    expect(billedPeriodForDate(et(2015, 13, 3)).key).toBe('2015-12');
+    expect(billedPeriodForDate(et(2015, 12, 30)).key).toBe('2015-12');
+    expect(billedPeriodForDate(gc(2026, 12, 21)).key).toBe('2026-12');
+  });
+
+  it('shifts whole billing periods and never lands on Pagume', () => {
+    // Nehasse minus one billed period is Nehasse of the previous year — the
+    // Pagume days between are not a billing period.
+    expect(shiftBilledPeriod({ calendar: 'ethiopian', year: 2019, month: 1, key: '2019-01' }, -1)).toMatchObject({
+      year: 2018,
+      month: 12,
+    });
+    expect(shiftBilledPeriod({ calendar: 'ethiopian', year: 2018, month: 12, key: '2018-12' }, 1)).toMatchObject({
+      year: 2019,
+      month: 1,
+    });
+    // A Pagume input counts as the Nehasse period it rides with.
+    expect(shiftBilledPeriod({ calendar: 'ethiopian', year: 2018, month: 13, key: '2018-13' }, 1)).toMatchObject({
+      year: 2019,
+      month: 1,
+    });
+    // Twelve shifts is exactly one billed year.
+    expect(shiftBilledPeriod({ calendar: 'ethiopian', year: 2018, month: 5, key: '2018-05' }, 12)).toMatchObject({
+      year: 2019,
+      month: 5,
+    });
+    // Gregorian months behave exactly as before.
+    expect(shiftBilledPeriod({ calendar: 'gregorian', year: 2026, month: 1, key: '2026-01' }, -1)).toMatchObject({
+      year: 2025,
+      month: 12,
+    });
+  });
+
+  it('extends the billed Nehasse cycle through the last day of Pagume', () => {
+    // Common year 2020: Nehasse 30 days + Pagume 5 = 35 days billed as one month.
+    expect(billedPeriodJdnRange({ calendar: 'ethiopian', year: 2020, month: 12, key: '2020-12' })).toEqual(
+      billedPeriodJdnRange({ calendar: 'ethiopian', year: 2020, month: 13, key: '2020-13' }),
+    );
+    const span = billedPeriodSpan({ calendar: 'ethiopian', year: 2020, month: 12, key: '2020-12' });
+    expect(span.from).toEqual(et(2020, 12, 1));
+    expect(span.to).toEqual(et(2020, 13, 5));
+    // Leap year 2019: Pagume has 6 days.
+    expect(billedPeriodSpan({ calendar: 'ethiopian', year: 2019, month: 12, key: '2019-12' }).to).toEqual(
+      et(2019, 13, 6),
+    );
+    // Other months keep their ordinary span.
+    expect(billedPeriodSpan({ calendar: 'ethiopian', year: 2020, month: 1, key: '2020-01' })).toEqual({
+      from: et(2020, 1, 1),
+      to: et(2020, 1, 30),
+    });
+    expect(billedPeriodSpan({ calendar: 'gregorian', year: 2026, month: 2, key: '2026-02' })).toEqual({
+      from: gc(2026, 2, 1),
+      to: gc(2026, 2, 28),
+    });
   });
 });

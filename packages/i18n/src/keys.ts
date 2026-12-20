@@ -261,6 +261,8 @@ export const EN_CATALOG = {
   'portal.otp_hint': 'Enter the 6-digit code — pasting works too',
   'portal.phone_not_registered':
     'This phone number is not registered for the tenant portal. Please contact your landlord.',
+  'portal.sms_failed':
+    'We could not send the SMS right now. Please try again in a minute, or contact your landlord.',
   'portal.announcements': 'Announcements',
   'portal.welcome': 'Welcome, {name}',
   'portal.my_leases': 'My leases',

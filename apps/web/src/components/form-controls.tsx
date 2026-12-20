@@ -3,13 +3,20 @@
 /**
  * Form controls that encode Ethiopian-specific input rules:
  * `MoneyInput` parses `Br 1.250,50`-style text into minor units, and
- * `PeriodPicker` selects a billing period in the calendar the lease uses (13
- * months for Ethiopian leases, including Pagume).
+ * `PeriodPicker` selects a billing period in the calendar the lease uses. The
+ * list offers the twelve **billed** months per year — Pagume (the Ethiopian
+ * 13th civil month) rides with Nehasse and never appears as a choice.
  */
 
 import { useId, useMemo, useState } from 'react';
 
-import { monthName, todayIn, type CalendarKind } from '@pms/calendar';
+import {
+  billedPeriodForDate,
+  monthName,
+  shiftBilledPeriod,
+  todayIn,
+  type CalendarKind,
+} from '@pms/calendar';
 
 import { fromInputAmount, toInputAmount } from '@/lib/format';
 import { usePreferences } from '@/lib/preferences';
@@ -105,24 +112,22 @@ export function PeriodPicker({
   label?: string;
 }) {
   const { language, t } = usePreferences();
-  const monthsPerYear = calendar === 'ethiopian' ? 13 : 12;
 
   const options = useMemo(() => {
-    const today = todayIn(calendar);
+    const current = billedPeriodForDate(todayIn(calendar));
     const list: { key: string; label: string }[] = [];
     // Offsets run from `futureMonths` ahead back to `months - 1` behind; the
-    // list renders newest first.
+    // list renders newest first. `shiftBilledPeriod` walks the twelve billed
+    // months, so the list can never land on Pagume.
     for (let offset = -futureMonths; offset < months; offset += 1) {
-      const index = today.year * monthsPerYear + (today.month - 1) - offset;
-      const year = Math.floor(index / monthsPerYear);
-      const month = (((index % monthsPerYear) + monthsPerYear) % monthsPerYear) + 1;
+      const period = shiftBilledPeriod(current, -offset);
       list.push({
-        key: `${year}-${String(month).padStart(2, '0')}`,
-        label: `${monthName({ month, calendar }, language)} ${year}`,
+        key: period.key,
+        label: `${monthName({ month: period.month, calendar }, language)} ${period.year}`,
       });
     }
     return list;
-  }, [calendar, months, futureMonths, monthsPerYear, language]);
+  }, [calendar, months, futureMonths, language]);
 
   return (
     <div className="flex items-center gap-2">

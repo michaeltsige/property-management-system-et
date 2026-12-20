@@ -3,8 +3,10 @@
  *
  * Every figure is computed from the ledger and the portfolio tables — no stored
  * totals, so a report can never drift from the transactions it summarises.
- * Period keys honour the lease's billing calendar (13 months for Ethiopian
- * leases), which is why `periodForDate` is used rather than `getMonth()`.
+ * Period keys honour the lease's billing calendar, which is why `periodForDate`
+ * is used rather than `getMonth()`. The Ethiopian schedule carries twelve
+ * billed months: Pagume (civil month 13) is folded onto Nehasse — see
+ * `toBilledPeriod` / `billedPeriodForDate` in `@pms/calendar`.
  */
 
 import { Router } from 'express';
@@ -12,10 +14,11 @@ import { z } from 'zod';
 
 import { reportQuerySchema, uuidSchema } from '@pms/shared';
 import {
+  billedPeriodForDate,
+  billedPeriodSpan,
   civilToUtcDate,
-  periodEnd,
-  periodForDate,
-  periodStart,
+  shiftBilledPeriod,
+  toBilledPeriod,
   utcDateToCivil,
   type BillingPeriod,
   type CalendarKind,
@@ -52,9 +55,15 @@ function periodFromQuery(
   const calendar = (query.calendar as CalendarKind | undefined) ?? fallbackCalendar;
   if (query.periodKey) {
     const [year, month] = query.periodKey.split('-').map(Number);
-    return { calendar, year: year!, month: month!, key: query.periodKey };
+    return toBilledPeriod({ calendar, year: year!, month: month!, key: query.periodKey });
   }
-  return periodForDate(utcDateToCivil(new Date(), calendar));
+  return billedPeriodForDate(utcDateToCivil(new Date(), calendar));
+}
+
+/** UTC window of a (folded) billed period — Ethiopian Nehasse runs through Pagume. */
+function billedPeriodUtcWindow(period: BillingPeriod): { from: Date; to: Date } {
+  const span = billedPeriodSpan(period);
+  return { from: civilToUtcDate(span.from), to: civilToUtcDate(span.to) };
 }
 
 /**
@@ -67,10 +76,13 @@ function periodFromQuery(
 reportsRouter.get(
   '/reports/summary',
   requirePermission('reports.read'),
-  validate({ query: reportQuerySchema.partial() }),
+  // `propertyId` scopes the whole summary to one property — the sidebar
+  // "Property scope" on the dashboard. Absent = organization-wide.
+  validate({ query: reportQuerySchema.partial().extend({ propertyId: uuidSchema.optional() }) }),
   async (req, res, next) => {
     try {
       const { organizationId, prisma, organization } = await resolveOrganizationScope(req);
+      const propertyId = str(req.query.propertyId);
       const calendar =
         (str(req.query.calendar) as CalendarKind | undefined) ?? (organization.calendar as CalendarKind);
       const period = periodFromQuery(
@@ -78,9 +90,23 @@ reportsRouter.get(
         calendar,
       );
 
-      const periodFrom = civilToUtcDate(periodStart(period));
-      const periodTo = civilToUtcDate(periodEnd(period));
+      // The billed window: for Ethiopian Nehasse this runs through Pagume's last
+      // day, so money that arrived during the Pagume days still counts in the
+      // month it rides with instead of vanishing between periods.
+      const window = billedPeriodUtcWindow(period);
+      const periodFrom = window.from;
+      const periodTo = window.to;
       const now = new Date();
+
+      // A property scope narrows every count the same way the list screens
+      // filter locally: units and work orders carry the property directly;
+      // tenants, leases and money go through the lease (lease → unit →
+      // property). Manual ledger rows without a lease cannot be placed in a
+      // property, so a scoped summary excludes them.
+      const scopedUnit = propertyId ? { propertyId } : {};
+      const scopedLease = propertyId ? { unit: { propertyId } } : {};
+      const scopedCharge = propertyId ? { lease: { is: { unit: { is: { propertyId } } } } } : {};
+      const scopedPayment = scopedCharge;
 
       const [
         units,
@@ -93,13 +119,15 @@ reportsRouter.get(
         periodPayments,
         arrearsCharges,
       ] = await Promise.all([
-        prisma.unit.count({ where: { organizationId, deletedAt: null } }),
-        prisma.unit.count({ where: { organizationId, deletedAt: null, status: 'occupied' } }),
-        prisma.property.count({ where: { organizationId, deletedAt: null } }),
-        prisma.tenant.count({ where: { organizationId, deletedAt: null } }),
-        prisma.lease.count({ where: { organizationId, deletedAt: null, status: 'active' } }),
+        prisma.unit.count({ where: { organizationId, deletedAt: null, ...scopedUnit } }),
+        prisma.unit.count({ where: { organizationId, deletedAt: null, status: 'occupied', ...scopedUnit } }),
+        prisma.property.count({ where: { organizationId, deletedAt: null, ...(propertyId ? { id: propertyId } : {}) } }),
+        prisma.tenant.count({
+          where: { organizationId, deletedAt: null, ...(propertyId ? { leases: { some: scopedLease } } : {}) },
+        }),
+        prisma.lease.count({ where: { organizationId, deletedAt: null, status: 'active', ...scopedLease } }),
         prisma.workOrder.count({
-          where: { organizationId, status: { in: ['open', 'assigned', 'in_progress', 'on_hold'] } },
+          where: { organizationId, ...scopedUnit, status: { in: ['open', 'assigned', 'in_progress', 'on_hold'] } },
         }),
         // Expected = what was BILLED for this period. Quarterly/annual charges are
         // raised once but span several periods; keying on the charge's own period
@@ -110,12 +138,18 @@ reportsRouter.get(
             organizationId,
             periodStart: { gte: periodFrom, lte: periodTo },
             status: { in: ['open', 'partial', 'paid'] },
+            ...scopedCharge,
           },
           select: { amountMinor: true, currency: true, status: true },
         }),
         // Collected must exclude deposit money: a deposit is held, not revenue.
         prisma.payment.findMany({
-          where: { organizationId, status: 'succeeded', paidAt: { gte: periodFrom, lte: periodTo } },
+          where: {
+            organizationId,
+            status: 'succeeded',
+            paidAt: { gte: periodFrom, lte: periodTo },
+            ...scopedPayment,
+          },
           select: {
             amountMinor: true,
             currency: true,
@@ -123,7 +157,12 @@ reportsRouter.get(
           },
         }),
         prisma.charge.findMany({
-          where: { organizationId, status: { in: ['open', 'partial'] }, dueDate: { lt: now } },
+          where: {
+            organizationId,
+            status: { in: ['open', 'partial'] },
+            dueDate: { lt: now },
+            ...scopedCharge,
+          },
           select: { amountMinor: true, paidMinor: true, currency: true },
         }),
       ]);
@@ -346,8 +385,8 @@ reportsRouter.get(
         period: {
           key: period.key,
           calendar: period.calendar,
-          from: periodStart(period),
-          to: periodEnd(period),
+          from: billedPeriodSpan(period).from,
+          to: billedPeriodSpan(period).to,
         },
         currency: organization.currency,
         rows: rows.map((row) => ({ ...row, property: row.property })),
@@ -499,9 +538,11 @@ reportsRouter.get('/reports/occupancy', requirePermission('reports.read'), async
   try {
     const { organizationId, prisma, organization } = await resolveOrganizationScope(req);
     const period = periodFromQuery(req.query, (organization.calendar as CalendarKind) ?? 'ethiopian');
+    // The sidebar "Property scope" can narrow the report to one property.
+    const propertyId = str(req.query.propertyId);
 
     const properties = await prisma.property.findMany({
-      where: { organizationId, deletedAt: null },
+      where: { organizationId, deletedAt: null, ...(propertyId ? { id: propertyId } : {}) },
       include: {
         units: {
           where: { deletedAt: null },
@@ -515,8 +556,9 @@ reportsRouter.get('/reports/occupancy', requirePermission('reports.read'), async
     // Period mode: which units had an active lease covering the period?
     const occupiedUnitIds = new Set<string>();
     if (req.query.periodKey) {
-      const periodStartUtc = civilToUtcDate(periodStart(period));
-      const periodEndUtc = civilToUtcDate(periodEnd(period));
+      const window = billedPeriodUtcWindow(period);
+      const periodStartUtc = window.from;
+      const periodEndUtc = window.to;
       const leases = await prisma.lease.findMany({
         where: {
           organizationId,
@@ -591,8 +633,10 @@ reportsRouter.get('/reports/occupancy', requirePermission('reports.read'), async
 /**
  * Collections by month, in the calendar the caller asks for.
  *
- * The Ethiopian year has 13 months, so the series length differs between the two
- * calendars; the client renders whichever it receives.
+ * The series runs over **billed** months: twelve per year in both calendars.
+ * Pagume (the Ethiopian 13th civil month) is folded onto Nehasse — money that
+ * arrived during the Pagume days counts in the Nehasse bar, so the chart is
+ * never diluted by an always-empty 13th column.
  */
 reportsRouter.get(
   '/reports/collections',
@@ -600,7 +644,7 @@ reportsRouter.get(
   validate({
     query: z.object({
       calendar: z.enum(['ethiopian', 'gregorian']).optional(),
-      months: z.coerce.number().int().min(1).max(36).default(13),
+      months: z.coerce.number().int().min(1).max(36).default(12),
       propertyId: uuidSchema.optional(),
     }),
   }),
@@ -609,7 +653,7 @@ reportsRouter.get(
       const { organizationId, prisma, organization } = await resolveOrganizationScope(req);
       const calendar =
         (str(req.query.calendar) as CalendarKind | undefined) ?? (organization.calendar as CalendarKind);
-      const months = Number(req.query.months ?? 13);
+      const months = Number(req.query.months ?? 12);
       const propertyId = str(req.query.propertyId);
 
       const payments = await prisma.payment.findMany({
@@ -625,26 +669,20 @@ reportsRouter.get(
         string,
         { period: BillingPeriod; totalMinor: bigint; count: number; byMethod: Record<string, bigint> }
       >();
-      const current = periodForDate(utcDateToCivil(new Date(), calendar));
+      const current = billedPeriodForDate(utcDateToCivil(new Date(), calendar));
 
-      // Seed the range so months with no payments still appear as zero. The
-      // Ethiopian year has 13 months, so the arithmetic must not assume 12.
-      const monthsPerYear = calendar === 'ethiopian' ? 13 : 12;
+      // Seed the range so months with no payments still appear as zero.
+      // `shiftBilledPeriod` walks the twelve billed months per year, so the
+      // series never contains a Pagume key.
       for (let index = months - 1; index >= 0; index -= 1) {
-        const monthIndex = current.month - 1 - index;
-        const year = current.year + Math.floor(monthIndex / monthsPerYear);
-        const month = (((monthIndex % monthsPerYear) + monthsPerYear) % monthsPerYear) + 1;
-        const period: BillingPeriod = {
-          calendar,
-          year,
-          month,
-          key: `${year}-${String(month).padStart(2, '0')}`,
-        };
+        const period = shiftBilledPeriod(current, -index);
         series.set(period.key, { period, totalMinor: 0n, count: 0, byMethod: {} });
       }
 
       for (const payment of payments) {
-        const period = periodForDate(utcDateToCivil(payment.paidAt, calendar));
+        // A payment made during the Pagume days belongs to the Nehasse period it
+        // rides with, not to a 13th column of its own.
+        const period = billedPeriodForDate(utcDateToCivil(payment.paidAt, calendar));
         const entry = series.get(period.key);
         if (!entry) continue;
         entry.totalMinor += payment.amountMinor;
@@ -659,8 +697,8 @@ reportsRouter.get(
           periodKey: entry.period.key,
           year: entry.period.year,
           month: entry.period.month,
-          from: periodStart(entry.period),
-          to: periodEnd(entry.period),
+          from: billedPeriodSpan(entry.period).from,
+          to: billedPeriodSpan(entry.period).to,
           totalMinor: entry.totalMinor.toString(),
           paymentCount: entry.count,
           byMethod: Object.fromEntries(
