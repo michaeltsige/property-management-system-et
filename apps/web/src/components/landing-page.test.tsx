@@ -61,14 +61,34 @@ describe('LandingPage', () => {
     expect(text).not.toContain('–');
   });
 
-  it('opens the doors: signup, sign-in, tenant portal, and contact', () => {
+  it('opens the doors: signup, sign-in, and tenant portal', () => {
     render(<LandingPage />);
     const registerLinks = screen.getAllByRole('link', { name: /Start the free trial/ });
     expect(registerLinks.length).toBeGreaterThan(0);
     expect(screen.getByRole('link', { name: 'Sign in' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Tenant portal' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: /michaeltsige11@gmail\.com/ })).toBeTruthy();
     expect(screen.getByText('© 2026 Rentalo')).toBeTruthy();
+  });
+
+  it('shows a columned footer with no personal email on the page', () => {
+    const { container } = render(<LandingPage />);
+    const footer = container.querySelector('footer');
+    expect(footer).toBeTruthy();
+    // Brand with tagline, Product and Account columns, and a copyright bar.
+    expect(footer?.textContent).toContain('Rent rolls, receipts and reminders, billed by the Ethiopian month.');
+    expect(footer?.textContent).toContain('Product');
+    expect(footer?.textContent).toContain('Account');
+    expect(footer?.textContent).toContain('Staff sign in');
+    expect(footer?.textContent).toContain('Tenant portal');
+    expect(footer?.textContent).toContain('Start free trial');
+    expect(footer?.textContent).toContain('© 2026 Rentalo');
+    expect(footer?.textContent).toContain('Built in Addis Ababa, Ethiopia');
+    expect(screen.getByRole('navigation', { name: 'Product' })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Account' })).toBeTruthy();
+    // The owner's personal email must not be rendered as text anywhere on the
+    // marketing page (the pricing enquiry buttons keep their mailto href).
+    expect(footer?.textContent).not.toContain('michaeltsige11@gmail.com');
+    expect(container.textContent).not.toContain('michaeltsige11@gmail.com');
   });
 
   it('answers the six questions', () => {
