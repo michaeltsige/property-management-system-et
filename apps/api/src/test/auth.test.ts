@@ -276,8 +276,14 @@ describe('platform-only operator sessions', () => {
     };
 
     // The console is the whole surface.
-    await request(app).get('/api/v1/platform/stats').set('Authorization', `Bearer ${accessToken}`).expect(200);
-    const me = await request(app).get('/api/v1/auth/me').set('Authorization', `Bearer ${accessToken}`).expect(200);
+    await request(app)
+      .get('/api/v1/platform/stats')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(200);
+    const me = await request(app)
+      .get('/api/v1/auth/me')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(200);
     expect(me.body.user.organizationId).toBeNull();
     expect(me.body.user.isPlatformAdmin).toBe(true);
 
@@ -301,7 +307,10 @@ describe('platform-only operator sessions', () => {
       .expect(200);
     const accessToken = login.body.tokens.accessToken as string;
 
-    await request(app).get('/api/v1/platform/stats').set('Authorization', `Bearer ${accessToken}`).expect(200);
+    await request(app)
+      .get('/api/v1/platform/stats')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(200);
 
     await getPrisma().user.update({
       where: { id: user.id },
@@ -309,7 +318,10 @@ describe('platform-only operator sessions', () => {
     });
 
     // The flag is re-read from the database on every request.
-    await request(app).get('/api/v1/platform/stats').set('Authorization', `Bearer ${accessToken}`).expect(403);
+    await request(app)
+      .get('/api/v1/platform/stats')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(403);
     await request(app).get('/api/v1/auth/me').set('Authorization', `Bearer ${accessToken}`).expect(403);
   });
 
@@ -406,10 +418,10 @@ describe('email verification', () => {
 });
 
 describe('password reset', () => {
-  async function requestReset(email: string): Promise<string> {
+  async function requestReset(email: string): Promise<{ code: string; token: string }> {
     const response = await request(app).post('/api/v1/auth/forgot-password').send({ email }).expect(200);
     expect(response.body.ok).toBe(true);
-    return response.body.devResetCode as string;
+    return { code: response.body.devResetCode as string, token: response.body.devResetToken as string };
   }
 
   it('emails a code, rejects the wrong one, then resets and revokes old sessions', async () => {
@@ -417,8 +429,9 @@ describe('password reset', () => {
     const prisma = getPrisma();
     const user = await prisma.user.findUniqueOrThrow({ where: { id: fixture.userId } });
 
-    const code = await requestReset(user.email);
+    const { code, token } = await requestReset(user.email);
     expect(code).toMatch(/^\d{6}$/);
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
     await request(app)
       .post('/api/v1/auth/reset-password')
@@ -431,10 +444,14 @@ describe('password reset', () => {
       .expect(200);
     expect(reset.body.ok).toBe(true);
 
-    // The code is single-use.
+    // The code is single-use — and using it burned the token from the same email too.
     await request(app)
       .post('/api/v1/auth/reset-password')
       .send({ email: user.email, code, password: 'BrandNew123' })
+      .expect(401);
+    await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({ token, password: 'BrandNew123' })
       .expect(401);
 
     // Old sessions are dead; the new password signs in.
@@ -443,6 +460,47 @@ describe('password reset', () => {
       .post('/api/v1/auth/login')
       .send({ email: user.email, password: 'BrandNew123' })
       .expect(200);
+  });
+
+  it('resets through the single-use link token without asking for the code', async () => {
+    const fixture = await createOrganizationFixture('reset-link');
+    const prisma = getPrisma();
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: fixture.userId } });
+    const { code, token } = await requestReset(user.email);
+
+    // A wrong token is just as rejected, with the same message (no enumeration).
+    const wrong = await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({ token: 'B'.repeat(43), password: 'LinkReset123' })
+      .expect(401);
+    expect(wrong.body.error.code).toBeDefined();
+
+    await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({ token, password: 'LinkReset123' })
+      .expect(200);
+
+    // The token is single-use, and it burned the code from the same request.
+    await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({ token, password: 'LinkReset123' })
+      .expect(401);
+    await request(app)
+      .post('/api/v1/auth/reset-password')
+      .send({ email: user.email, code, password: 'LinkReset123' })
+      .expect(401);
+
+    // The emailed link URL carries the token; the password field alone did the rest.
+    await request(app).post('/api/v1/auth/refresh').send({ refreshToken: fixture.refreshToken }).expect(401);
+    await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: user.email, password: 'LinkReset123' })
+      .expect(200);
+  });
+
+  it('rejects a password reset with no proof at all', async () => {
+    await createOrganizationFixture('reset-noproof');
+    await request(app).post('/api/v1/auth/reset-password').send({ password: 'NoProof123' }).expect(400); // schema: token or email+code required — nothing less
   });
 
   it('marks the address verified (recovery path for an unverified account)', async () => {
@@ -459,7 +517,7 @@ describe('password reset', () => {
       })
       .expect(201);
 
-    const code = await requestReset(email);
+    const { code } = await requestReset(email);
     await request(app)
       .post('/api/v1/auth/reset-password')
       .send({ email, code, password: 'Recovered123' })

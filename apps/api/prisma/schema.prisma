@@ -122,10 +122,16 @@ model User {
   emailVerifiedAt             DateTime?
   emailVerificationCodeHash   String?
   emailVerificationExpiresAt  DateTime?
+  // One password-reset request issues BOTH a 6-digit code (typed manually)
+  // and a 256-bit link token (the emailed button). Both are hashed, both share
+  // passwordResetExpiresAt, and either one burns the pair on use.
   passwordResetCodeHash       String?
+  passwordResetTokenHash      String?
   passwordResetExpiresAt      DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
+
+  @@index([passwordResetTokenHash])
 
   memberships Membership[]
   sessions    AuthSession[]

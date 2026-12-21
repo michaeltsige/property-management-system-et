@@ -2,9 +2,12 @@
 
 /**
  * The forgot-password door (staff accounts only — tenants sign in with an OTP
- * and have no password). Asks for the account email; the API emails a 6-digit
- * code. The response is identical for unknown addresses, so this screen can
- * never be used to find out who has an account.
+ * and have no password). Asks for the account email; the API replies with the
+ * same ok for unknown addresses, so this screen can never be used to find out
+ * who has an account. The real proof lives in the inbox: a single-use link
+ * (primary) plus a 6-digit code (manual fallback). This page deliberately
+ * offers NO "choose a new password" action of its own — without the emailed
+ * secret there is nothing to continue with.
  */
 
 import Link from 'next/link';
@@ -20,6 +23,7 @@ export default function ForgotPasswordPage() {
   const { t } = usePreferences();
   const [email, setEmail] = useState('');
   const [devCode, setDevCode] = useState<string | null>(null);
+  const [devLink, setDevLink] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -32,8 +36,11 @@ export default function ForgotPasswordPage() {
       const result = await api.forgotPassword({ email: email.trim() });
       setSent(true);
       // Development affordance only: with the mock mail provider there is no
-      // inbox, so the code is echoed here; production never sees it.
+      // inbox, so the code and the single-use link are echoed here; production
+      // never sees either.
       if (result.devResetCode) setDevCode(result.devResetCode);
+      if (result.devResetToken)
+        setDevLink(`/reset-password?token=${encodeURIComponent(result.devResetToken)}`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -52,21 +59,35 @@ export default function ForgotPasswordPage() {
       <div className="relative w-full max-w-sm">
         <div className="mb-5 text-center">
           <Logo size={72} onDark className="mx-auto mb-2" />
-          <h1 className="text-lg font-semibold tracking-tight text-white sm:text-xl">{t('auth.forgot_title')}</h1>
+          <h1 className="text-lg font-semibold tracking-tight text-white sm:text-xl">
+            {t('auth.forgot_title')}
+          </h1>
           <p className="mt-1 text-xs text-white/70">{t('app.tagline')}</p>
         </div>
 
         <Card className="shadow-float">
           <CardContent className="py-2">
             {sent ? (
-              <div className="space-y-4 py-2">
+              <div className="space-y-3 py-2">
                 <Alert tone="success">{t('auth.forgot_sent')}</Alert>
+                <p className="text-xs text-muted">{t('auth.forgot_check_inbox')}</p>
                 {devCode ? <Alert tone="info">{t('auth.dev_code', { code: devCode })}</Alert> : null}
-                <Button asChild className="w-full">
-                  <Link href={`/reset-password?email=${encodeURIComponent(email.trim())}`}>
-                    {t('auth.reset_title')}
+                {devLink ? (
+                  <p className="text-xs">
+                    <Link href={devLink} className="text-brand-700 underline underline-offset-2">
+                      {t('auth.dev_link')}
+                    </Link>
+                  </p>
+                ) : null}
+                <p className="pt-1 text-xs text-muted">
+                  {t('auth.forgot_code_instead')}{' '}
+                  <Link
+                    href={`/reset-password?email=${encodeURIComponent(email.trim())}`}
+                    className="font-medium text-brand-700 underline underline-offset-2"
+                  >
+                    {t('auth.reset_code_title')}
                   </Link>
-                </Button>
+                </p>
               </div>
             ) : (
               <form className="space-y-4" onSubmit={onSubmit}>

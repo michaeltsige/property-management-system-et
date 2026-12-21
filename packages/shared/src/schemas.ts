@@ -224,14 +224,10 @@ export const refreshTokenSchema = z.object({ refreshToken: z.string().min(20) })
  * The response never explains *why* an address is unavailable beyond the
  * machine-readable reason, so it reveals nothing about other customers.
  */
-export const workspaceAvailabilitySchema = z
-  .object({ slug: slugSchema })
-  .strict();
+export const workspaceAvailabilitySchema = z.object({ slug: slugSchema }).strict();
 
 /** Trade a one-time workspace handoff ticket for a session on the target host. */
-export const workspaceHandoffRedeemSchema = z
-  .object({ ticket: z.string().min(20).max(256) })
-  .strict();
+export const workspaceHandoffRedeemSchema = z.object({ ticket: z.string().min(20).max(256) }).strict();
 
 // ---------------------------------------------------------------------------
 // Platform administration (SaaS operator console)
@@ -280,10 +276,25 @@ export const resendVerificationSchema = z.object({ email: emailSchema }).strict(
 /** Ask for a password-reset code. The answer never reveals whether the account exists. */
 export const forgotPasswordSchema = z.object({ email: emailSchema }).strict();
 
-/** Trade the emailed 6-digit code for a new password. */
-export const resetPasswordSchema = z
-  .object({ email: emailSchema, code: emailCodeSchema, password: passwordSchema })
-  .strict();
+/**
+ * Single-use reset-link token: 32 random bytes, base64url (43 chars, URL-safe).
+ * Travels in the emailed link (`/reset-password?token=…`), never in a DB column —
+ * only its SHA-256 hash is stored.
+ */
+export const resetTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Not a valid reset link');
+
+/**
+ * Trade the emailed secret for a new password — one of two equivalent proofs:
+ * the single-use link token (clicked from the email) or the 6-digit code typed
+ * with the account email. Both share the same expiry and both are burned after
+ * a successful reset, so using one invalidates the other.
+ */
+export const resetPasswordSchema = z.union([
+  z.object({ token: resetTokenSchema, password: passwordSchema }).strict(),
+  z.object({ email: emailSchema, code: emailCodeSchema, password: passwordSchema }).strict(),
+]);
+
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 
 /**
  * Invites are staff-only (tenants enroll themselves through the portal) and a

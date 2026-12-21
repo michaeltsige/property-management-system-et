@@ -22,16 +22,31 @@ import type { z } from 'zod';
 import type { PrismaClient } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 
-import { DEFAULT_ORG_SETTINGS, PLAN_DEFS, isReservedOrgSlug, signupBillingSchema, type Role } from '@pms/shared';
+import {
+  DEFAULT_ORG_SETTINGS,
+  PLAN_DEFS,
+  isReservedOrgSlug,
+  signupBillingSchema,
+  type ResetPasswordInput,
+  type Role,
+} from '@pms/shared';
 import type { CalendarKind, LanguageCode } from '@pms/calendar';
 import type { CurrencyCode } from '@pms/shared';
 import { createTranslator, type TranslationKey } from '@pms/i18n';
 
 import { getConfig, organizationWebUrl, webAppOrigin } from '../config.js';
-import { businessRule, conflict, emailNotVerified, forbidden, notFound, unauthenticated } from '../lib/errors.js';
+import {
+  businessRule,
+  conflict,
+  emailNotVerified,
+  forbidden,
+  notFound,
+  unauthenticated,
+} from '../lib/errors.js';
 import {
   generateEmailCode,
   generateRefreshToken,
+  generateResetToken,
   hashEmailCode,
   hashPassword,
   hashRefreshToken,
@@ -90,7 +105,10 @@ async function uniqueSlug(prisma: PrismaClient, preferred: string): Promise<stri
   // Slugs are user-visible, so keep them readable rather than appending a uuid.
   // Reserved labels (api, www, mail, …) are skipped exactly like taken ones: a
   // workspace address can never collide with platform infrastructure.
-  while ((await prisma.organization.findUnique({ where: { slug: candidate } })) !== null || isReservedOrgSlug(candidate)) {
+  while (
+    (await prisma.organization.findUnique({ where: { slug: candidate } })) !== null ||
+    isReservedOrgSlug(candidate)
+  ) {
     suffix += 1;
     candidate = `${preferred}-${suffix}`;
   }
@@ -132,6 +150,26 @@ async function issueEmailCode(userId: string, purpose: EmailCodePurpose): Promis
   return code;
 }
 
+/**
+ * One reset request, two equivalent proofs, one atomic write: a 6-digit code
+ * (for typing) and a 256-bit link token (for the emailed button). They share
+ * the expiry column; redeeming either burns both.
+ */
+async function issuePasswordReset(userId: string): Promise<{ code: string; token: string }> {
+  const prisma = getPrisma();
+  const code = generateEmailCode();
+  const token = generateResetToken();
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      passwordResetCodeHash: hashEmailCode(code),
+      passwordResetTokenHash: hashRefreshToken(token),
+      passwordResetExpiresAt: new Date(Date.now() + PASSWORD_RESET_TTL_MS),
+    },
+  });
+  return { code, token };
+}
+
 /** Send transactional auth mail; a provider outage is recorded, never thrown. */
 async function sendAuthEmail(params: {
   to: string;
@@ -140,18 +178,28 @@ async function sendAuthEmail(params: {
   templateKey: TranslationKey;
   values: Record<string, string | number>;
   subjectKey?: TranslationKey;
+  /**
+   * Raw single-use reset token. When present the reset email's button points at
+   * `/reset-password?token=…` — clicking it IS the proof, the page that follows
+   * asks for nothing but the new password. Absent (legacy rows) the button only
+   * prefills the address and the code does the proving.
+   */
+  resetToken?: string;
 }): Promise<void> {
   try {
     // The formatted HTML part: a branded card with a code block and a button
-    // that opens the right door with the address prefilled (?email= is read by
-    // both pages). The plain-text part below stays the .body template, so
-    // text-only clients see the same words as before.
+    // that opens the right door. Verification prefills the address (?email=);
+    // password reset carries the single-use token. The plain-text part below
+    // stays the .body template, so text-only clients see the same words.
     const language = (params.language as LanguageCode) ?? 'en';
     const translator = createTranslator({ language });
     const code = typeof params.values.code === 'string' ? params.values.code : undefined;
     const appName =
       typeof params.values.appName === 'string' ? params.values.appName : translator.t('app.name');
     const doorUrl = (path: string) => `${webAppOrigin()}${path}?email=${encodeURIComponent(params.to)}`;
+    const resetUrl = params.resetToken
+      ? `${webAppOrigin()}/reset-password?token=${encodeURIComponent(params.resetToken)}`
+      : doorUrl('/reset-password');
     const html =
       params.kind === 'verification'
         ? renderEmailHtml({
@@ -169,12 +217,15 @@ async function sendAuthEmail(params: {
             heading: translator.t('email.password_reset.subject'),
             paragraphs: [translator.t('email.password_reset.intro')],
             code,
-            codeCaption: translator.t('email.code_caption'),
-            cta: { label: translator.t('email.password_reset.cta'), href: doorUrl('/reset-password') },
-            fallbackLink: { caption: translator.t('email.link_fallback'), href: doorUrl('/reset-password') },
+            codeIntro: translator.t('email.password_reset.code_intro'),
+            cta: { label: translator.t('email.password_reset.cta'), href: resetUrl },
+            fallbackLink: { caption: translator.t('email.link_fallback'), href: resetUrl },
             note: translator.t('email.password_reset.expiry'),
             footer: translator.t('email.footer_automated', { appName }),
             appName,
+            // The button is the primary proof; the code chip below it is the
+            // manual fallback for clients that mangle links.
+            primary: 'cta',
           });
     const result = await getEmailProvider().send({
       to: params.to,
@@ -999,10 +1050,11 @@ export async function resendVerification(input: { email: string }) {
 // ---------------------------------------------------------------------------
 
 /**
- * Request a password-reset code. Staff accounts (any membership) get an email
- * with a 6-digit code; unknown addresses and tenant-only users — who never use
- * a password, the portal is OTP-only — get the same silent ok, so the endpoint
- * cannot be used to enumerate accounts.
+ * Request a password reset. Staff accounts (any membership) get an email whose
+ * button carries a single-use 256-bit token, plus a 6-digit code as the manual
+ * fallback; unknown addresses and tenant-only users — who never use a password,
+ * the portal is OTP-only — get the same silent ok, so the endpoint cannot be
+ * used to enumerate accounts.
  */
 export async function forgotPassword(input: { email: string }) {
   const prisma = getPrisma();
@@ -1011,14 +1063,16 @@ export async function forgotPassword(input: { email: string }) {
     include: { memberships: { select: { id: true }, take: 1 } },
   });
   if (user && user.isActive && user.memberships.length > 0) {
-    const code = await issueEmailCode(user.id, 'password_reset');
+    const { code, token } = await issuePasswordReset(user.id);
+    const resetUrl = `${webAppOrigin()}/reset-password?token=${encodeURIComponent(token)}`;
     await sendAuthEmail({
       to: user.email,
       language: user.language,
       kind: 'password_reset',
       templateKey: 'email.password_reset.body',
-      values: { code },
+      values: { code, link: resetUrl },
       subjectKey: 'email.password_reset.subject',
+      resetToken: token,
     });
     await recordAudit(prisma, {
       actorUserId: user.id,
@@ -1027,28 +1081,39 @@ export async function forgotPassword(input: { email: string }) {
       entityId: user.id,
       after: { event: 'password_reset_requested' },
     });
-    return { ok: true as const, devResetCode: devCode(code) };
+    return { ok: true as const, devResetCode: devCode(code), devResetToken: devCode(token) };
   }
   return { ok: true as const };
 }
 
 /**
- * Trade the emailed code for a new password: single use, expiry enforced,
- * every live session revoked, and the address counts as verified (the code
- * proved inbox ownership — this is also the recovery path for an unverified
- * account that lost its verification email).
+ * Trade the emailed proof for a new password: either the single-use link token
+ * (the emailed button) or the 6-digit code typed with the account email. One
+ * expiry covers both, and a successful reset burns the pair, so a stolen
+ * notification email cannot be replayed by the other channel afterwards.
+ * Every live session is revoked, and the address counts as verified (both
+ * proofs demonstrated inbox ownership — this is also the recovery path for an
+ * unverified account that lost its verification email).
  */
 export async function resetPassword(
-  input: { email: string; code: string; password: string },
+  input: ResetPasswordInput,
   meta: { requestId?: string; ip?: string; userAgent?: string } = {},
 ) {
   const prisma = getPrisma();
-  const user = await prisma.user.findUnique({ where: { email: input.email } });
+  const viaToken = 'token' in input;
+  const user = viaToken
+    ? await prisma.user.findFirst({ where: { passwordResetTokenHash: hashRefreshToken(input.token) } })
+    : await prisma.user.findUnique({ where: { email: input.email } });
 
-  const invalid = () => unauthenticated('This reset code is not valid. Request a new one.');
+  const invalid = () => unauthenticated('This reset link or code is not valid. Request a new one.');
   if (!user || !user.passwordResetCodeHash || !user.passwordResetExpiresAt) throw invalid();
   if (user.passwordResetExpiresAt < new Date()) throw invalid();
-  if (!secureEqualHex(user.passwordResetCodeHash, hashEmailCode(input.code))) throw invalid();
+  // Token path: the row was FOUND by the token hash, so the match is already
+  // proven. Code path: constant-time compare; rows issued before tokens
+  // existed (code set, token null) are still honoured.
+  if (!viaToken && !secureEqualHex(user.passwordResetCodeHash, hashEmailCode(input.code))) {
+    throw invalid();
+  }
   if (!user.isActive) throw forbidden('This account has been disabled');
 
   const passwordHash = await hashPassword(input.password);
@@ -1062,6 +1127,7 @@ export async function resetPassword(
       data: {
         passwordHash,
         passwordResetCodeHash: null,
+        passwordResetTokenHash: null,
         passwordResetExpiresAt: null,
         failedLoginCount: 0,
         lockedUntil: null,

@@ -60,6 +60,15 @@ export function hashRefreshToken(token: string): string {
 }
 
 /**
+ * Single-use password-reset link token: 256 random bits, base64url so it is
+ * URL-safe without percent-encoding. Like email codes it is only ever stored
+ * as a SHA-256 hash; the raw token travels exclusively in the emailed link.
+ */
+export function generateResetToken(): string {
+  return randomBytes(32).toString('base64url');
+}
+
+/**
  * Six-digit email code (email verification, password reset), uniformly random.
  * `randomInt` is rejection-sampled, so `000000`–`999999` are equally likely.
  */
