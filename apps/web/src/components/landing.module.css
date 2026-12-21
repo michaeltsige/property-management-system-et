@@ -2,10 +2,11 @@
  * Landing page styles: a faithful implementation of the owner's design
  * reference ("Rentalo landing page-html.zip" artboard). The values below are
  * the artboard's own — paper/ink/amber palette, IBM Plex Sans + Source Serif 4
- * (self-hosted in src/fonts via layout.tsx), hairline rules, hand-drawn sketch
- * strokes — scoped to the landing component so the app's design system is
- * untouched. Interactivity that the mockup expressed with CSS :has() is React
- * state here instead.
+ * (self-hosted in src/fonts via layout.tsx), hairline rules — scoped to the
+ * landing component so the app's design system is untouched. The artboard's
+ * hand-drawn sketch strokes were removed at the owner's request (2026-12-21);
+ * the exhibits stand on their own. Interactivity that the mockup expressed
+ * with CSS :has() is React state here instead.
  */
 
 .page {
@@ -24,8 +25,8 @@
   font-size: 17px;
   line-height: 1.55;
   font-variant-numeric: tabular-nums;
-  /* The hand-drawn strokes overhang the grid columns by design; the page must
-     never grow a horizontal scrollbar because of them. */
+  /* The tilted receipt exhibit can overhang its column by a hairline; the
+     page must never grow a horizontal scrollbar because of it. */
   overflow-x: clip;
 }
 .page *,
@@ -79,6 +80,9 @@
 .lnk {
   color: #c9d8d0;
   text-underline-offset: 4px;
+}
+.lnk:hover {
+  color: #fafaf6;
 }
 .dark {
   background: var(--deep);
@@ -596,22 +600,7 @@
   border-color: var(--mute);
 }
 
-/* Sketch strokes and the feature list -------------------------------------- */
-
-.sketch {
-  position: absolute;
-  overflow: visible;
-  fill: none;
-  stroke: #8a8378;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  pointer-events: none;
-}
-@media (max-width: 900px) {
-  .sketch {
-    display: none;
-  }
-}
+/* Feature list --------------------------------------------------------------- */
 
 .flList {
   display: grid;
@@ -661,8 +650,6 @@
   gap: 72px;
   margin-top: 72px;
   align-items: center;
-  position: relative;
-  /* The sketch strokes are positioned for the two-column layout only. */
 }
 @media (max-width: 900px) {
   .tenant {
@@ -1071,14 +1058,56 @@
   color: #fff;
 }
 .foot {
-  padding: 48px 0;
   font-size: 15px;
 }
-.foot .w {
+.footTop {
   display: flex;
   justify-content: space-between;
-  gap: 32px;
+  gap: 48px;
   flex-wrap: wrap;
+  padding: 56px 0 48px;
+}
+.footBrand {
+  max-width: 320px;
+}
+.footBrand p {
+  margin-top: 10px;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: #a7bcb1;
+}
+.footCol {
+  min-width: 168px;
+}
+.footCol h3 {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #8fa79b;
+  margin-bottom: 10px;
+}
+.fLink {
+  display: block;
+  padding: 5px 0;
+  color: #c9d8d0;
+  text-decoration: none;
+}
+.fLink:hover {
+  color: #fafaf6;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.footBar {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-top: 1px solid rgba(250, 250, 246, 0.16);
+  padding: 22px 0 30px;
+  font-size: 13.5px;
+  color: #8fa79b;
 }
 
 /* Keyframes ------------------------------------------------------------------- */

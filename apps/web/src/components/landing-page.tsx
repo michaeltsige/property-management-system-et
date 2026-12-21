@@ -4,10 +4,13 @@
  * The marketing page, rebuilt from the owner's design reference (the
  * "Rentalo landing page-html.zip" artboard): a dark green masthead and hero
  * over a paper canvas, the rent-roll card as the hero exhibit, the billing
- * year as a bar strip, a hand-sketched building with unit tooltips, the tenant
+ * year as a bar strip, a stylized building with unit tooltips, the tenant
  * receipt and SMS pair, three steps, a pricing segmented by portfolio size,
- * and an open FAQ. All styling lives in landing.module.css, scoped to this
- * component; the app's design system is untouched.
+ * and an open FAQ. The artboard's hand-drawn sketch strokes were removed at
+ * the owner's request (2026-12-21); the exhibits stand on their own, and the
+ * footer is a columned endcap that shows no personal email address. All
+ * styling lives in landing.module.css, scoped to this component; the app's
+ * design system is untouched.
  *
  * Every figure on the page is grounded:
  * - plan prices and unit limits come from `PLAN_DEFS` (single source of truth);
@@ -368,38 +371,9 @@ export function LandingPage() {
       </section>
 
       {/* Features: the building, then the list ---------------------------------- */}
-      <section className={s.sec} id="features" style={{ paddingTop: 0, position: 'relative' }}>
-        <div className={s.w} style={{ position: 'relative' }}>
+      <section className={s.sec} id="features" style={{ paddingTop: 0 }}>
+        <div className={s.w}>
           <h2 className={s.serif}>From the first vacant unit to the last receipt of the month.</h2>
-          {/* Hand-drawn strokes from the reference artboard, circling the exhibits. */}
-          <svg
-            className={s.sketch}
-            aria-hidden="true"
-            width="1167"
-            height="417"
-            viewBox="0 0 1167 417"
-            preserveAspectRatio="none"
-            style={{ left: 78, top: 758, width: 1167, height: 417, strokeWidth: 2 }}
-          >
-            <path
-              vectorEffect="non-scaling-stroke"
-              d="M3 21 C3 96.8 7.4 172.2 9 248 C9.5 271.3 9.6 294.7 10 318 C10.3 336.5 7.4 360.4 21.5 375.8 C32.4 387.5 64.3 396.6 79 401 C119.7 413 161 411.5 203 414 C244.9 416.5 287 417 329 417 C376.5 417 423.1 416.8 470 408 C492.4 403.8 513.4 395.2 536 392 C582.5 385.4 630.9 391.6 677.8 390 C699.9 389.2 721.7 384.3 744 386 C764.9 387.6 786.9 395.9 807.8 395.8 C817.7 395.7 827.6 389.3 837 387 C846.2 384.8 871.3 382.4 880 382 C906.7 380.8 929.9 384.5 956 389 C968 391.1 982.8 397 995 396 C1003.3 395.3 1010.8 390.7 1019 389 C1033.4 386.1 1061.5 383.7 1074 384 C1099.7 384.5 1124 393.2 1149 397 C1146.6 372.7 1142.6 348.5 1144 324 C1144.8 309.5 1152.8 300.3 1155 286 C1157.5 269.8 1156.9 253.2 1159 237 C1161.2 220 1165.4 202.8 1167 186 C1169.2 163.5 1164 139.4 1163 117 C1162.4 103.3 1166.2 86.5 1163 73 C1160.4 62 1153 50.8 1149 40 C1145.4 30.3 1143.2 20.4 1139 11 C1120.4 11 1100.8 13.4 1082 12 C1074.2 11.4 1066.8 9 1059 9 C1032.3 9.1 1005.7 14.9 979 16 C966.4 16.5 954.7 12.6 942 13 C918.5 13.7 895.6 18 872 16 C855.6 14.6 841.1 7.7 825.3 5.3 C790.6 -0.1 753.8 6.2 719 4 C694 2.4 672.6 -0.6 647 0 C618.8 0.7 591 3.7 563 7 C552.3 8.3 540 12.4 529.3 13.5 C528.3 13.6 532.1 13.9 532 13 C532 12.7 524.7 13 521 13 C517 13 513.2 13.2 509 13 C486 11.7 463.2 7.5 440 9 C416.7 10.5 393.2 18.5 370 19 C350.1 19.5 330.1 14.7 310 15 C248.5 15.8 188.6 19.3 127 14 C109 12.4 86.7 6.1 69 7.3 C57.5 8 47.6 16.8 36.8 19.8 C22.3 23.6 12.3 19.4 0 29"
-            />
-          </svg>
-          <svg
-            className={s.sketch}
-            aria-hidden="true"
-            width="337"
-            height="94"
-            viewBox="0 0 337 94"
-            preserveAspectRatio="none"
-            style={{ left: 148, top: 1029, width: 337, height: 94, strokeWidth: 2 }}
-          >
-            <path
-              vectorEffect="non-scaling-stroke"
-              d="M0 13 C40.7 9.6 81.1 2.5 122 1 C151.3 -0.1 180.7 1.7 210 1 C249.6 0 286.7 0 325 9 C327.1 29.6 337 48.5 337 69 C300.1 81.3 258.4 79.2 220 85 C192.2 89.2 165.6 96.6 137.3 93.8 C122.5 92.3 110.9 86.3 97 82 C70.3 73.8 42.5 66.1 15 63 C9.8 47.8 4.9 30.9 3 15"
-            />
-          </svg>
           <div className={s.feat}>
             <div>
               <div className={s.elev}>
@@ -484,34 +458,6 @@ export function LandingPage() {
       <section className={s.sec} style={{ paddingTop: 0 }}>
         <div className={s.w}>
           <div className={s.tenant} style={{ marginTop: 0 }}>
-            <svg
-              className={s.sketch}
-              aria-hidden="true"
-              width="624"
-              height="381"
-              viewBox="0 0 624 381"
-              preserveAspectRatio="none"
-              style={{ left: -9, top: 93, width: 624, height: 381, strokeWidth: 2 }}
-            >
-              <path
-                vectorEffect="non-scaling-stroke"
-                d="M9.5 26.4 C2.8 53.5 0 82.1 0 110.5 C0 131.4 1.5 152.2 4 172.3 C10.3 223.1 20.4 274.9 36.6 323.6 C38.9 330.5 43.8 352.4 53.2 357.8 C54.5 358.5 57.3 358.7 60 358.7 C61.9 358.7 63.8 358.6 65 358.6 C65.6 358.6 66.1 358.6 66.4 358.6 C76.9 360.1 88.3 361.7 98.8 363.9 C107.7 365.8 116.2 369.7 125.1 371.8 C138.3 374.9 152.7 377.4 166.2 378.8 C180 380.2 194 380.8 208 380.8 C250.7 380.8 294.2 375.1 335.3 367.4 C352.9 364.1 370.1 358.6 387.8 356 C407.3 353.2 426.4 351.4 445.9 351.4 C450.2 351.4 454.5 351.5 458.8 351.6 C467.3 352 476.1 352.9 484.7 352.9 C487.8 352.9 490.8 352.8 493.8 352.5 C519.9 349.9 554.2 339.9 577.9 328 C590 321.9 606.8 315.9 615.6 305.2 C623.6 295.4 624.4 283.9 624.4 272.1 C624.4 269.1 624.3 266.1 624.3 263.2 C624.3 245.9 621.3 228.8 618 211.9 C617.2 208.1 612.6 184 610.9 179.3 C604.3 160.4 580.7 151.9 566.3 140.1 C551.8 128.2 539.7 113.6 526 100.7 C520 95.1 513.8 90.6 508.5 84.1 C500.1 73.8 494.4 62.2 483.1 54.3 C467.8 43.7 452.1 32.1 434.9 24.5 C384.2 2.2 326.5 0 272 0 C211.5 0 150.2 5.6 90.7 15.8 C77 18.1 62.5 20.9 48.6 21.9 C48.1 21.9 47.5 22 47 22 C45.7 22 44.3 21.9 43 21.9 C41.6 21.9 40.2 22 38.8 22.3 C35 23.3 31.3 25.8 27.6 27.2"
-              />
-            </svg>
-            <svg
-              className={s.sketch}
-              aria-hidden="true"
-              width="629"
-              height="630"
-              viewBox="0 0 629 630"
-              preserveAspectRatio="none"
-              style={{ left: 593, top: 92, width: 629, height: 630, strokeWidth: 4 }}
-            >
-              <path
-                vectorEffect="non-scaling-stroke"
-                d="M13 21 C13 83 6.1 145 3 207 C0.7 252.3 5 297 7 342 C10.3 415.7 9.6 476.8 20 551 C20 551.7 20 552.3 20 553 C20 553.7 20 554.3 20 555 C20 556.3 20 557.7 20 559 C23.7 556 27.3 553 31 550 C30.3 550 29.7 550 29 550 C28 547.3 27 544.7 26 542 C25.6 541.2 24.4 538.8 24 538 C22.7 537 21.3 536 20 535 C19.3 535 18.7 535 18 535 C19.3 541.6 20.9 548.2 22 555 C22.5 554.9 22.9 558.5 24 559 C32.5 563 47.3 553.7 59 551 C41.2 538.7 26.9 526.5 7 518 C5.3 516.7 3.7 515.3 2 514 C1.3 514 0.7 514 0 514 C0 517.3 0 520.7 0 524 C38.7 532.4 75.7 544.2 115 551 C153.2 557.6 191 564.8 229 572 C269.9 579.8 312.4 586.4 352 600 C425.8 625.3 426.1 639.3 521 620 C531 618 591.4 612.1 599 603.8 C608.9 592.9 607.7 575.5 610 561 C615.7 524.1 615.1 482.8 618 445 C622.4 388.6 633.5 328.1 629 271.8 C627.1 247.6 619.5 223.9 616 200 C612.4 174.8 614.6 147.9 608.5 123 C606.8 116.3 601.9 109.8 601 103 C597.5 77.7 617.2 54.2 618 28 C578 4.9 535.3 1.9 489 0 C454 -1.4 418 6.2 383 8 C310.6 11.8 237.5 7.2 165 10 C133.4 11.2 101.4 10 69.8 10 C62.4 10 44.1 6.6 37 10 C30.6 13.1 21.3 26.1 16 30"
-              />
-            </svg>
             <div>
               <h2 className={s.serif} style={{ fontSize: 34 }}>
                 What your tenant receives
@@ -762,27 +708,42 @@ export function LandingPage() {
       {/* Footer ------------------------------------------------------------------------ */}
       <footer className={`${s.dark} ${s.foot}`}>
         <div className={s.w}>
-          <div>
-            <span className={s.serif} style={{ fontSize: 22, color: '#FAFAF6' }}>
-              Rentalo
-            </span>
-            <p style={{ marginTop: 6 }}>Built in Addis Ababa.</p>
+          <div className={s.footTop}>
+            <div className={s.footBrand}>
+              <span className={s.serif} style={{ fontSize: 22, color: '#FAFAF6' }}>
+                Rentalo
+              </span>
+              <p>Rent rolls, receipts and reminders, billed by the Ethiopian month.</p>
+            </div>
+            <nav className={s.footCol} aria-label="Product">
+              <h3>Product</h3>
+              <a href="#features" className={s.fLink}>
+                Features
+              </a>
+              <a href="#plans" className={s.fLink}>
+                Pricing
+              </a>
+              <a href="#faq" className={s.fLink}>
+                FAQ
+              </a>
+            </nav>
+            <nav className={s.footCol} aria-label="Account">
+              <h3>Account</h3>
+              <Link href="/login" className={s.fLink}>
+                Staff sign in
+              </Link>
+              <Link href="/portal/login" className={s.fLink}>
+                Tenant portal
+              </Link>
+              <Link href="/register" className={s.fLink}>
+                Start free trial
+              </Link>
+            </nav>
           </div>
-          <div>
-            <Link href="/login" className={s.lnk}>
-              Staff sign in
-            </Link>
-            <br />
-            <Link href="/portal/login" className={s.lnk}>
-              Tenant portal
-            </Link>
+          <div className={s.footBar}>
+            <span>© 2026 Rentalo</span>
+            <span>Built in Addis Ababa, Ethiopia</span>
           </div>
-          <div>
-            <a href={`mailto:${CONTACT_EMAIL}`} className={s.lnk}>
-              {CONTACT_EMAIL}
-            </a>
-          </div>
-          <div>© 2026 Rentalo</div>
         </div>
       </footer>
     </div>
