@@ -8,6 +8,7 @@ import {
   passwordSchema,
   phoneEtSchema,
   recordManualPaymentSchema,
+  resetPasswordSchema,
   taxRuleSchema,
   translationKeySchema,
 } from './schemas.js';
@@ -87,6 +88,48 @@ describe('password policy', () => {
     expect(passwordSchema.safeParse('karibu2024aa').success).toBe(true);
     expect(passwordSchema.safeParse('short1').success).toBe(false);
     expect(passwordSchema.safeParse('onlylettershere').success).toBe(false);
+  });
+});
+
+describe('password reset accepts either proof, never neither', () => {
+  const token = 'A'.repeat(43); // base64url alphabet, 32 bytes encoded
+
+  it('takes the single-use link token on its own', () => {
+    const parsed = resetPasswordSchema.parse({ token, password: 'BrandNew123' });
+    expect(parsed).toEqual({ token, password: 'BrandNew123' });
+  });
+
+  it('takes the email + 6-digit code form on its own', () => {
+    const parsed = resetPasswordSchema.parse({
+      email: 'Staff@Example.test ',
+      code: '123456',
+      password: 'BrandNew123',
+    });
+    expect(parsed).toEqual({ email: 'staff@example.test', code: '123456', password: 'BrandNew123' });
+  });
+
+  it('rejects a mixed, malformed or empty-handed body', () => {
+    // mixing both shapes is a client bug, not a stronger proof
+    expect(
+      resetPasswordSchema.safeParse({
+        token,
+        email: 'a@example.test',
+        code: '123456',
+        password: 'BrandNew123',
+      }).success,
+    ).toBe(false);
+    // wrong token alphabet / length
+    expect(resetPasswordSchema.safeParse({ token: 'short', password: 'BrandNew123' }).success).toBe(false);
+    expect(resetPasswordSchema.safeParse({ token: `${token}!`, password: 'BrandNew123' }).success).toBe(
+      false,
+    );
+    // code without email, email without code, neither
+    expect(resetPasswordSchema.safeParse({ code: '123456', password: 'BrandNew123' }).success).toBe(false);
+    expect(resetPasswordSchema.safeParse({ email: 'a@example.test', password: 'BrandNew123' }).success).toBe(
+      false,
+    );
+    expect(resetPasswordSchema.safeParse({ password: 'BrandNew123' }).success).toBe(false);
+    expect(resetPasswordSchema.safeParse({}).success).toBe(false);
   });
 });
 
