@@ -1,6 +1,7 @@
 /**
  * The email-era auth doors: login's verification gate, verify-email, and the
- * code-based password reset pair.
+ * password-reset pair — link-token mode (the emailed button) and code mode
+ * (the manual fallback).
  *
  * The harness mirrors the other page tests: preferences and the API client are
  * mocked, jsdom renders the real pages, and every flow is driven end to end.
@@ -149,19 +150,29 @@ describe('forgot-password page', () => {
     vi.clearAllMocks();
   });
 
-  it('requests a code and links on to the reset form', async () => {
+  it('asks to check the inbox and offers the code form — never a password door', async () => {
     const user = userEvent.setup();
-    vi.mocked(api.forgotPassword).mockResolvedValue({ ok: true, devResetCode: '111222' });
+    vi.mocked(api.forgotPassword).mockResolvedValue({
+      ok: true,
+      devResetCode: '111222',
+      devResetToken: 'T'.repeat(43),
+    });
     render(<ForgotPasswordPage />);
     await user.type(screen.getByLabelText('Email*'), 'staff@example.test');
-    await user.click(screen.getByRole('button', { name: 'Send reset code' }));
+    await user.click(screen.getByRole('button', { name: 'Send reset link' }));
 
     expect(await screen.findByText(EN_CATALOG['auth.forgot_sent'])).toBeInTheDocument();
     expect(api.forgotPassword).toHaveBeenCalledWith({ email: 'staff@example.test' });
     expect(screen.getByText('Development only — your code is 111222')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Choose a new password' })).toHaveAttribute(
+    expect(screen.getByText(EN_CATALOG['auth.forgot_check_inbox'])).toBeInTheDocument();
+    // The only onward path is the code form — there is NO “choose a new
+    // password” action that does not require an emailed proof.
+    expect(screen.queryByRole('link', { name: EN_CATALOG['auth.reset_title'] })).not.toBeInTheDocument();
+    const codeForm = screen.getByRole('link', { name: EN_CATALOG['auth.reset_code_title'] });
+    expect(codeForm).toHaveAttribute('href', '/reset-password?email=staff%40example.test');
+    expect(screen.getByRole('link', { name: EN_CATALOG['auth.dev_link'] })).toHaveAttribute(
       'href',
-      '/reset-password?email=staff%40example.test',
+      `/reset-password?token=${'T'.repeat(43)}`,
     );
   });
 
@@ -170,7 +181,7 @@ describe('forgot-password page', () => {
     vi.mocked(api.forgotPassword).mockResolvedValue({ ok: true });
     render(<ForgotPasswordPage />);
     await user.type(screen.getByLabelText('Email*'), 'ghost@example.test');
-    await user.click(screen.getByRole('button', { name: 'Send reset code' }));
+    await user.click(screen.getByRole('button', { name: 'Send reset link' }));
 
     expect(await screen.findByText(EN_CATALOG['auth.forgot_sent'])).toBeInTheDocument();
     expect(screen.queryByText(/your code is/)).not.toBeInTheDocument();
@@ -180,6 +191,7 @@ describe('forgot-password page', () => {
 describe('reset-password page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.history.replaceState({}, '', '/reset-password');
   });
 
   it('rejects mismatched passwords without calling the API', async () => {
@@ -215,5 +227,46 @@ describe('reset-password page', () => {
     const signInLinks = screen.getAllByRole('link', { name: 'Sign in' });
     expect(signInLinks.length).toBeGreaterThanOrEqual(1);
     for (const link of signInLinks) expect(link).toHaveAttribute('href', '/login');
+  });
+
+  it('link mode (?token=…) asks for the new password only and submits the token', async () => {
+    const token = 'L'.repeat(43);
+    window.history.replaceState({}, '', `/reset-password?token=${token}`);
+    const user = userEvent.setup();
+    vi.mocked(api.resetPassword).mockResolvedValue({ ok: true });
+    render(<ResetPasswordPage />);
+
+    // The link already proved inbox control: no email field, no code field.
+    expect(screen.queryByLabelText('Email*')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Reset code*')).not.toBeInTheDocument();
+    expect(screen.getByText(EN_CATALOG['auth.reset_link_hint'])).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('New password*'), 'LinkMode123');
+    await user.type(screen.getByLabelText('Confirm new password*'), 'LinkMode123');
+    await user.click(screen.getByRole('button', { name: 'Reset password' }));
+
+    expect(await screen.findByText(EN_CATALOG['auth.reset_done'])).toBeInTheDocument();
+    expect(api.resetPassword).toHaveBeenCalledWith({ token, password: 'LinkMode123' });
+  });
+
+  it('link mode with a dead token offers a fresh reset link on failure', async () => {
+    const token = 'D'.repeat(43);
+    window.history.replaceState({}, '', `/reset-password?token=${token}`);
+    const user = userEvent.setup();
+    vi.mocked(api.resetPassword).mockRejectedValue(
+      new ApiError(401, 'UNAUTHENTICATED', 'This reset link or code is not valid. Request a new one.'),
+    );
+    render(<ResetPasswordPage />);
+    await user.type(screen.getByLabelText('New password*'), 'DeadLink123');
+    await user.type(screen.getByLabelText('Confirm new password*'), 'DeadLink123');
+    await user.click(screen.getByRole('button', { name: 'Reset password' }));
+
+    expect(
+      await screen.findByText('This reset link or code is not valid. Request a new one.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: EN_CATALOG['auth.reset_try_again'] })).toHaveAttribute(
+      'href',
+      '/forgot-password',
+    );
   });
 });

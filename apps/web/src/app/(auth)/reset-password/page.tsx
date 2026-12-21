@@ -1,9 +1,18 @@
 'use client';
 
 /**
- * The second half of password reset: the emailed 6-digit code plus the new
- * password. Success revokes every existing session, so the user signs in with
- * the new password afterwards.
+ * The second half of password reset, in two shapes:
+ *
+ * - Link mode (`?token=…`): the emailed button carried a single-use token, so
+ *   the visitor has already proven inbox control — ask for nothing but the new
+ *   password. No email, no code: entering those again is exactly the double
+ *   challenge that made the old flow painful.
+ * - Code mode (no token, optionally `?email=…`): the manual fallback for
+ *   clients that mangle links. Email + the 6-digit code from the email.
+ *
+ * Success revokes every existing session, so the user signs in with the new
+ * password afterwards. There is no way to reach the submit button without one
+ * of the two emailed proofs.
  */
 
 import Link from 'next/link';
@@ -17,6 +26,8 @@ import { Alert, Button, Card, CardContent, Input, Label } from '@/components/ui'
 
 export default function ResetPasswordPage() {
   const { t } = usePreferences();
+  const [mounted, setMounted] = useState(false);
+  const [token, setToken] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
@@ -26,9 +37,11 @@ export default function ResetPasswordPage() {
   const [pending, setPending] = useState(false);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const fromUrl = new URLSearchParams(window.location.search).get('email');
-    if (fromUrl) setEmail(fromUrl);
+    const params = new URLSearchParams(window.location.search);
+    const fromUrl = params.get('token');
+    if (fromUrl) setToken(fromUrl.trim());
+    else setEmail(params.get('email') ?? '');
+    setMounted(true);
   }, []);
 
   async function onSubmit(event: React.FormEvent) {
@@ -40,7 +53,9 @@ export default function ResetPasswordPage() {
     }
     setPending(true);
     try {
-      await api.resetPassword({ email: email.trim(), code: code.trim(), password });
+      await api.resetPassword(
+        token ? { token, password } : { email: email.trim(), code: code.trim(), password },
+      );
       setDone(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -60,7 +75,9 @@ export default function ResetPasswordPage() {
       <div className="relative w-full max-w-sm">
         <div className="mb-5 text-center">
           <Logo size={72} onDark className="mx-auto mb-2" />
-          <h1 className="text-lg font-semibold tracking-tight text-white sm:text-xl">{t('auth.reset_title')}</h1>
+          <h1 className="text-lg font-semibold tracking-tight text-white sm:text-xl">
+            {token ? t('auth.reset_title') : t('auth.reset_code_title')}
+          </h1>
           <p className="mt-1 text-xs text-white/70">{t('app.tagline')}</p>
         </div>
 
@@ -73,37 +90,45 @@ export default function ResetPasswordPage() {
                   <Link href="/login">{t('auth.sign_in')}</Link>
                 </Button>
               </div>
+            ) : !mounted ? (
+              <p className="py-6 text-center text-sm text-muted">{t('app.loading')}</p>
             ) : (
               <form className="space-y-4" onSubmit={onSubmit}>
-                <div className="space-y-1">
-                  <Label htmlFor="email" required>
-                    {t('auth.email')}
-                  </Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="code" required>
-                    {t('auth.reset_code')}
-                  </Label>
-                  <Input
-                    id="code"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="\d{6}"
-                    maxLength={6}
-                    placeholder="123456"
-                    required
-                    value={code}
-                    onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))}
-                  />
-                </div>
+                {token ? (
+                  <p className="text-xs text-muted">{t('auth.reset_link_hint')}</p>
+                ) : (
+                  <>
+                    <div className="space-y-1">
+                      <Label htmlFor="email" required>
+                        {t('auth.email')}
+                      </Label>
+                      <Input
+                        id="email"
+                        type="email"
+                        autoComplete="email"
+                        required
+                        value={email}
+                        onChange={(event) => setEmail(event.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="code" required>
+                        {t('auth.reset_code')}
+                      </Label>
+                      <Input
+                        id="code"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        pattern="\d{6}"
+                        maxLength={6}
+                        placeholder="123456"
+                        required
+                        value={code}
+                        onChange={(event) => setCode(event.target.value.replace(/\D/g, ''))}
+                      />
+                    </div>
+                  </>
+                )}
                 <div className="space-y-1">
                   <Label htmlFor="password" required>
                     {t('auth.reset_new_password')}
@@ -135,7 +160,16 @@ export default function ResetPasswordPage() {
                     onChange={(event) => setConfirm(event.target.value)}
                   />
                 </div>
-                {error ? <Alert tone="danger">{error}</Alert> : null}
+                {error ? (
+                  <div className="space-y-1">
+                    <Alert tone="danger">{error}</Alert>
+                    <p className="text-xs">
+                      <Link href="/forgot-password" className="text-brand-700 underline underline-offset-2">
+                        {t('auth.reset_try_again')}
+                      </Link>
+                    </p>
+                  </div>
+                ) : null}
                 <Button type="submit" className="w-full" disabled={pending}>
                   {pending ? t('app.loading') : t('auth.reset_submit')}
                 </Button>

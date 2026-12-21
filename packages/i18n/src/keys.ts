@@ -195,11 +195,19 @@ export const EN_CATALOG = {
   'auth.email_not_verified': 'Please verify your email address before signing in.',
   'auth.forgot_password': 'Forgot password?',
   'auth.forgot_title': 'Reset your password',
-  'auth.forgot_hint': 'Enter the email on your staff account and we will send a 6-digit reset code.',
-  'auth.forgot_submit': 'Send reset code',
+  'auth.forgot_hint':
+    'Enter the email on your staff account and we will send you a link to choose a new password.',
+  'auth.forgot_submit': 'Send reset link',
   'auth.forgot_sent':
-    'If that address belongs to a staff account, a reset code is on its way. It expires in 15 minutes.',
+    'If that address belongs to a staff account, an email with a reset link is on its way. It expires in 15 minutes.',
+  'auth.forgot_check_inbox':
+    'Open the email we just sent you and choose a new password with the button inside it. The password cannot be changed without that link — or the code in the same email.',
+  'auth.forgot_code_instead': "Can't open the link?",
   'auth.reset_title': 'Choose a new password',
+  'auth.reset_code_title': 'Enter your reset code',
+  'auth.reset_link_hint':
+    'You followed the link from your email, so the hard part is done — just choose a new password below.',
+  'auth.reset_try_again': 'Send a new reset link',
   'auth.reset_code': 'Reset code',
   'auth.reset_new_password': 'New password',
   'auth.reset_confirm': 'Confirm new password',
@@ -217,6 +225,7 @@ export const EN_CATALOG = {
   'auth.code_incorrect': 'The code is incorrect. Please try again.',
   'auth.code_expired': 'This code has expired. Request a new one.',
   'auth.dev_code': 'Development only — your code is {code}',
+  'auth.dev_link': 'Development only — open the reset link',
 
   // --- email templates (transactional mail, rendered per recipient) --------
   'email.verification.subject': 'Verify your email address',
@@ -227,7 +236,7 @@ export const EN_CATALOG = {
     '{inviterName} invited you to join {organizationName} on {appName} as {role}. Open this link to set your password and accept the invitation: {link} The link expires on {expiresAt}. If you were not expecting this invitation, you can ignore this email.',
   'email.password_reset.subject': 'Reset your password',
   'email.password_reset.body':
-    'Your password reset code is {code}. It expires in 15 minutes. If you did not request a reset, ignore this email and your password stays unchanged.',
+    'Use this link to choose a new password: {link} The link works once and expires in 15 minutes. If you would rather type a code, enter {code} with your email on the reset page. If you did not request a reset, ignore this email and your password stays unchanged.',
   // Structured HTML email pieces (the plain-text part keeps using the .body
   // templates above; these build the formatted HTML version).
   'email.verification.intro': 'Welcome to {appName}! Enter this code to verify your email address.',
@@ -238,10 +247,13 @@ export const EN_CATALOG = {
   'email.invite.expiry':
     'This link expires on {expiresAt}. If you were not expecting this invitation, you can ignore this email.',
   'email.invite.cta': 'Set up your account',
-  'email.password_reset.intro': 'Enter this code to reset your password.',
+  'email.password_reset.intro':
+    'Use the button below to choose a new password. The button works once and expires in 15 minutes.',
+  'email.password_reset.code_intro':
+    'If the button does not work, enter this code with your email on the reset page:',
   'email.password_reset.expiry':
-    'The code expires in 15 minutes. If you did not request a reset, ignore this email and your password stays unchanged.',
-  'email.password_reset.cta': 'Reset your password',
+    'The link works once and expires 15 minutes after the request. If you did not request a reset, ignore this email and your password stays unchanged.',
+  'email.password_reset.cta': 'Choose a new password',
   'email.code_caption': 'Your code',
   'email.link_fallback': 'If the button does not work, copy this link into your browser:',
   'email.footer_automated': 'This is an automated message from {appName}.',
@@ -880,7 +892,8 @@ export const EN_CATALOG = {
   'platform.action.activate': 'Activate',
   'platform.action.close': 'Close organization',
   'platform.suspend_title': 'Suspend organization',
-  'platform.suspend_hint': 'Every member and tenant of {name} loses access immediately. You can reactivate at any time.',
+  'platform.suspend_hint':
+    'Every member and tenant of {name} loses access immediately. You can reactivate at any time.',
   'platform.suspend_reason': 'Reason (kept in the audit log)',
   'platform.suspend_reason_placeholder': 'e.g. trial ended, non-payment…',
   'platform.subscription.title': 'Subscription',
@@ -893,8 +906,8 @@ export const EN_CATALOG = {
   'platform.subscription.notes': 'Notes',
   'platform.subscription.none': 'No subscription row yet — create one below.',
   // Workspace door and handoff (subdomain model); machine drafts, not yet reviewed.
-  'workspace.copy_address': "Copy",
-  'workspace.address_copied': "Copied.",
+  'workspace.copy_address': 'Copy',
+  'workspace.address_copied': 'Copied.',
   'workspace.door_hint': 'Sign in to your workspace, or open the tenant portal.',
   'workspace.staff_sign_in': 'Staff sign in',
   'workspace.tenant_portal': 'Tenant portal',
@@ -906,7 +919,8 @@ export const EN_CATALOG = {
   'workspace.handoff_pending': 'Signing you in on this workspace.',
   'workspace.handoff_invalid': 'This sign-in link is no longer valid. Sign in instead.',
   'onboarding.workspace_address': 'Workspace address',
-  'onboarding.workspace_address_hint': 'Your workspace will live at this address. Lower-case letters, numbers and single dashes.',
+  'onboarding.workspace_address_hint':
+    'Your workspace will live at this address. Lower-case letters, numbers and single dashes.',
   'onboarding.workspace_available': 'This address is available.',
   'onboarding.workspace_taken': 'This address is taken. Try another one.',
   'onboarding.workspace_reserved': 'This address is reserved. Try another one.',

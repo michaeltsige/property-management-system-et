@@ -17,7 +17,7 @@
  *    caller with `@pms/shared` helpers, never with `Number()` arithmetic.
  */
 
-import type { ImportKind, ImportReport, PaymentGatewayStatus } from '@pms/shared';
+import type { ImportKind, ImportReport, PaymentGatewayStatus, ResetPasswordInput } from '@pms/shared';
 import type { LanguageCode } from '@pms/calendar';
 
 import type {
@@ -339,11 +339,18 @@ export const api = {
       method: 'POST',
       body,
     }),
-  /** Request a password-reset code. The answer is identical for unknown addresses. */
+  /** Request a password reset. The answer is identical for unknown addresses. */
   forgotPassword: (body: { email: string }) =>
-    apiFetch<{ ok: true; devResetCode?: string }>('/auth/forgot-password', { method: 'POST', body }),
-  /** Trade the emailed code for a new password; all existing sessions are revoked. */
-  resetPassword: (body: { email: string; code: string; password: string }) =>
+    apiFetch<{ ok: true; devResetCode?: string; devResetToken?: string }>('/auth/forgot-password', {
+      method: 'POST',
+      body,
+    }),
+  /**
+   * Trade the emailed proof for a new password — the single-use link token (the
+   * emailed button) or the 6-digit code typed with the email. All existing
+   * sessions are revoked.
+   */
+  resetPassword: (body: ResetPasswordInput) =>
     apiFetch<{ ok: true }>('/auth/reset-password', { method: 'POST', body }),
   logout: () => apiFetch<void>('/api/session/logout', { method: 'POST', body: {} }),
   /**
