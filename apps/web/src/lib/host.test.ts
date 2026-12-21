@@ -2,15 +2,28 @@
  * Workspace host parsing: the contract between the middleware and the doors.
  */
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   DEFAULT_ROOT_DOMAIN,
   currentHost,
+  displayRootDomain,
   parseWorkspaceHost,
   rootDomain,
   workspaceHostname,
 } from './host';
+
+/** Insert or remove the tag the root layout publishes; the display tests pin
+ * exactly what the page declares (see app/layout.tsx). */
+function setRootDomainMeta(content: string | null) {
+  document.querySelector('meta[name="root-domain"]')?.remove();
+  if (content !== null) {
+    const meta = document.createElement('meta');
+    meta.setAttribute('name', 'root-domain');
+    meta.setAttribute('content', content);
+    document.head.appendChild(meta);
+  }
+}
 
 describe('parseWorkspaceHost', () => {
   it('treats the apex and www as the main site', () => {
@@ -80,5 +93,65 @@ describe('currentHost and workspaceHostname', () => {
     expect(currentHost('acme.rentalo.et').kind).toBe('main');
     expect(currentHost('acme.localhost')).toEqual({ kind: 'workspace', slug: 'acme' });
     expect(workspaceHostname('acme')).toBe(`acme.${DEFAULT_ROOT_DOMAIN}`);
+  });
+
+  it('classifies a real workspace host once the page declares the root domain', () => {
+    // The root layout publishes <meta name="root-domain">; with it, the door
+    // and the login slug fallback recognize hyphenated workspace hosts.
+    setRootDomainMeta('rentalo.addiskart.com');
+    expect(currentHost('rentalo-hq.rentalo.addiskart.com')).toEqual({
+      kind: 'workspace',
+      slug: 'rentalo-hq',
+    });
+    expect(currentHost('rentalo.addiskart.com').kind).toBe('main');
+    expect(currentHost('www.rentalo.addiskart.com').kind).toBe('main');
+  });
+});
+
+describe('displayRootDomain', () => {
+  const ROOT = 'rentalo.addiskart.com';
+
+  afterEach(() => {
+    setRootDomainMeta(null);
+    delete process.env.ROOT_DOMAIN;
+    delete process.env.NEXT_PUBLIC_ROOT_DOMAIN;
+    vi.unstubAllGlobals();
+  });
+
+  it('shows the configured root on the apex, www, and any workspace host', () => {
+    // The browser reads the root layout's <meta name="root-domain"> — the same
+    // value on every host, which no host heuristic could reconstruct.
+    setRootDomainMeta(ROOT);
+    expect(displayRootDomain(ROOT)).toBe(ROOT);
+    expect(displayRootDomain(`www.${ROOT}`)).toBe(ROOT);
+    expect(displayRootDomain(`rentalo-hq.${ROOT}`)).toBe(ROOT);
+    expect(displayRootDomain('bole-properties.rentalo.et')).toBe(ROOT);
+  });
+
+  it('normalizes what the page declares before trusting it', () => {
+    setRootDomainMeta('https://Rentalo.Addiskart.com:443/');
+    expect(displayRootDomain('anything')).toBe(ROOT);
+  });
+
+  it('uses the request env when it renders on the server', () => {
+    vi.stubGlobal('window', undefined);
+    process.env.ROOT_DOMAIN = ROOT;
+    expect(displayRootDomain()).toBe(ROOT); // server default: no browser host
+    expect(displayRootDomain(`rentalo-hq.${ROOT}`)).toBe(ROOT);
+    expect(displayRootDomain(ROOT)).toBe(ROOT);
+  });
+
+  it('keeps the local-development fallback on *.localhost when nothing is configured', () => {
+    expect(displayRootDomain('localhost')).toBe('localhost');
+    expect(displayRootDomain('localhost:3000')).toBe('localhost');
+    expect(displayRootDomain('acme.localhost')).toBe('localhost');
+    expect(displayRootDomain('acme-hyphens.localhost')).toBe('localhost');
+  });
+
+  it('strips a hyphenated workspace label over a dotted parent in the fallback', () => {
+    // No meta, no env: the heuristic alone must at least handle a workspace
+    // host. WORKSPACE_LABEL accepts hyphens, so the label is recognized.
+    expect(displayRootDomain('rentalo-hq.rentalo.addiskart.com')).toBe('rentalo.addiskart.com');
+    expect(displayRootDomain('www.rentalo.addiskart.com')).toBe('rentalo.addiskart.com');
   });
 });
