@@ -3,9 +3,22 @@ import localFont from 'next/font/local';
 
 import { PreferencesProvider } from '@/lib/preferences';
 import { OrgSettingsProvider } from '@/lib/org-settings';
+import { rootDomain } from '@/lib/host';
 import { PwaRegister } from '@/components/pwa-register';
 
 import './globals.css';
+
+/**
+ * The whole app renders per request because the layout below publishes the
+ * deployment's configured ROOT_DOMAIN into the page (the <meta> tag under
+ * <body>, hoisted to <head>): no host heuristic can tell the apex
+ * `rentalo.addiskart.com` from a workspace under `addiskart.com`, so the
+ * browser needs the server's own answer for the signup suffix and the
+ * workspace-address display. Reading it per request keeps the domain out of
+ * the client bundle (moving to another domain stays an env-only change) and
+ * keeps the served pages from baking in whatever environment built the image.
+ */
+export const dynamic = 'force-dynamic';
 
 /**
  * Applies the device theme class before first paint: an explicit choice wins,
@@ -103,6 +116,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // they resolve too late and the whole app falls back to system fonts.
     <html lang="en" suppressHydrationWarning className={`${jakarta.variable} ${ethiopic.variable} ${plex.variable} ${sourceSerif.variable} ${serifEthiopic.variable}`}>
       <body className="font-sans">
+        {/* The deployment's real root domain, read by lib/host.ts (displayRootDomain
+            and the door's host classification). Rendered here, per request — never
+            inlined into the client bundle, never baked at build time. */}
+        <meta name="root-domain" content={rootDomain(process.env as Record<string, string | undefined>)} />
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP }} />
         <PreferencesProvider>
           <OrgSettingsProvider>{children}</OrgSettingsProvider>

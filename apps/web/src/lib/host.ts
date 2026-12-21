@@ -50,9 +50,34 @@ export function parseWorkspaceHost(hostname: string, root: string = DEFAULT_ROOT
   return { kind: 'main' };
 }
 
+/**
+ * The configured root domain as this rendering context sees it, for host
+ * classification (the doors, the login slug fallback) and for display (the
+ * signup suffix, the "your workspace will live at" line).
+ *
+ * In the browser that is the page's own `<meta name="root-domain">` — rendered
+ * per request by the root layout (`app/layout.tsx`), so the deployment's real
+ * root domain reaches the client without being baked into the bundle and
+ * moving to another domain stays an env-only change. On the server it is the
+ * request's own environment, the same source the middleware reads. When
+ * neither carries anything (a bare local-development run) it falls back to
+ * the dev default, and callers decide how much the host itself may say.
+ */
+function declaredRootDomain(): string {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return '';
+  const meta = document.querySelector('meta[name="root-domain"]')?.getAttribute('content') ?? '';
+  return meta.trim() ? rootDomain({ ROOT_DOMAIN: meta }) : '';
+}
+
+function envRootDomain(): string {
+  return rootDomain(
+    typeof process === 'undefined' ? {} : (process.env as Record<string, string | undefined>),
+  );
+}
+
 /** Client-side twin of the middleware's view, for the door pages. */
 export function currentHost(hostname: string = typeof window === 'undefined' ? '' : window.location.hostname): ParsedHost {
-  return parseWorkspaceHost(hostname, rootDomain());
+  return parseWorkspaceHost(hostname, declaredRootDomain() || envRootDomain());
 }
 
 /**
@@ -68,24 +93,35 @@ export function workspaceHostname(slug: string, root: string = rootDomain()): st
  * suffix, the "your workspace will live at" line). The server decides
  * everything that matters (middleware routing, API scoping, invite links)
  * from the configured ROOT_DOMAIN; baking that into the client bundle would
- * mean a rebuild per domain, so instead the client derives it from the host
- * it is already on: a workspace host minus its label, and the host itself
- * anywhere else (the apex, www, localhost).
+ * mean a rebuild per domain, so the client reads the value the root layout
+ * published into the page instead.
+ *
+ * The configured value, when there is one, is the whole answer: every
+ * workspace lives there, whatever host served this page. No host heuristic
+ * can tell the apex `rentalo.addiskart.com` from a workspace under
+ * `addiskart.com`, so the host itself is only consulted in local development,
+ * where nothing is configured and `slug.localhost` really is the truth.
  */
 export function displayRootDomain(
   hostname: string = typeof window === 'undefined' ? '' : window.location.hostname,
 ): string {
-  const configured = rootDomain();
+  const declared = declaredRootDomain();
+  if (declared) return declared;
+  const configured = envRootDomain();
+  if (configured !== DEFAULT_ROOT_DOMAIN) return configured;
   const host = hostname.trim().toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '');
   if (!host) return configured;
   if (host === configured || host.endsWith(`.${configured}`)) return configured;
-  // high.rentalo.addiskart.com -> rentalo.addiskart.com: one label over a
-  // parent that itself has a dot.
+  // Local-development fallback: one valid workspace label over `localhost`
+  // (`acme.localhost` -> `localhost`) or over a dotted parent. WORKSPACE_LABEL
+  // accepts hyphenated slugs, so `acme-hyphens.example.com` strips too.
   const firstDot = host.indexOf('.');
   if (firstDot > 0) {
     const label = host.slice(0, firstDot);
     const parent = host.slice(firstDot + 1);
-    if (parent.includes('.') && /^[a-z0-9]+$/.test(label)) return parent;
+    if (WORKSPACE_LABEL.test(label) && (parent === DEFAULT_ROOT_DOMAIN || parent.includes('.'))) {
+      return parent;
+    }
   }
   return host;
 }
