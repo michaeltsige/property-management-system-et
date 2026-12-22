@@ -4,7 +4,7 @@
  * from PLAN_DEFS, months from the calendar package).
  */
 
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { LandingPage } from './landing-page';
@@ -89,6 +89,22 @@ describe('LandingPage', () => {
     // marketing page (the pricing enquiry buttons keep their mailto href).
     expect(footer?.textContent).not.toContain('michaeltsige11@gmail.com');
     expect(container.textContent).not.toContain('michaeltsige11@gmail.com');
+  });
+
+  it('carries the real Rentalo mark on the masthead and the tenant receipt', () => {
+    render(<LandingPage />);
+    // The masthead brand link is the logo image (light variant on the dark
+    // rail), not a text wordmark.
+    const masthead = screen.getByRole('banner');
+    const mastheadLogo = within(masthead).getByAltText('Rentalo');
+    expect(mastheadLogo).toHaveAttribute('src', '/brand/rentalo-mark-light.svg');
+    // The tenant's ticket header carries the same real mark.
+    const receiptHeader = screen.getByText('Receipt R-2019-1204').parentElement;
+    expect(receiptHeader).toBeTruthy();
+    expect(within(receiptHeader as HTMLElement).getByAltText('Rentalo')).toHaveAttribute(
+      'src',
+      '/brand/rentalo-mark-light.svg',
+    );
   });
 
   it('answers the six questions', () => {

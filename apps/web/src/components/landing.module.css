@@ -91,6 +91,16 @@
 
 /* Header and hero --------------------------------------------------------- */
 
+.brand {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+}
+.brand:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
 .nav {
   display: flex;
   align-items: center;
