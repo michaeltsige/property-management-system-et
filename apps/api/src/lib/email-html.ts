@@ -94,10 +94,14 @@ export function renderEmailHtml(params: EmailHtmlParams): string {
 </td></tr>`
       : '';
 
+  // The action button, centered under the text: the code chips above are
+  // centered, so a left-aligned CTA read as a bug (owner report, 2026-12-22).
+  // The td carries align="center" (the legacy attribute every client honors)
+  // and the inner table adds margin:0 auto for clients that ignore align.
   const ctaBlock = params.cta
-    ? `<tr><td style="padding:4px 28px 16px 28px;">
-  <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="${GOLD}" style="border-radius:8px;">
-    <a href="${escapeHtml(params.cta.href)}" style="display:inline-block;padding:13px 28px;font-family:${FONT};font-size:15px;font-weight:700;color:${GOLD_TEXT};text-decoration:none;border-radius:8px;">${escapeHtml(params.cta.label)}</a>
+    ? `<tr><td align="center" style="padding:12px 28px 20px 28px;">
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto;"><tr><td align="center" bgcolor="${GOLD}" style="border-radius:8px;">
+    <a href="${escapeHtml(params.cta.href)}" style="display:inline-block;padding:14px 32px;font-family:${FONT};font-size:15px;font-weight:700;letter-spacing:0.2px;color:${GOLD_TEXT};text-decoration:none;border-radius:8px;mso-padding-alt:14px 32px;">${escapeHtml(params.cta.label)}</a>
   </td></tr></table>
 </td></tr>`
     : '';
