@@ -220,9 +220,10 @@ export function LandingPage() {
       <header className={s.dark}>
         <div className={`${s.w} ${s.nav}`}>
           {/* The real Rentalo mark in the masthead (owner request): the light
-              variant, because this rail is the deep-green surface. */}
+              variant, because this rail is the deep-green surface. 48px so the
+              mark's own wordmark carries the brand at nav scale. */}
           <Link href="/" aria-label="Rentalo home" className={s.brand}>
-            <Logo onDark size={40} />
+            <Logo onDark size={48} />
           </Link>
           <nav aria-label="Sections">
             <a href="#features" className={s.lnk}>
@@ -304,11 +305,10 @@ export function LandingPage() {
               <div>Br 7,000</div>
               <div className={s.ok}>Paid</div>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>
+            <div className={s.sum}>
               <span style={{ color: 'var(--mute)' }}>Collected this month</span>
-              <b style={{ fontSize: 20 }}>
-                Br 27,500{' '}
-                <span style={{ fontSize: 14, fontWeight: 400, color: 'var(--mute)' }}>of Br 37,000</span>
+              <b>
+                Br 27,500 <span>of Br 37,000</span>
               </b>
             </div>
             <div className={s.meter}>
