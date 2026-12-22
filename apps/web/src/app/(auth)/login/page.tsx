@@ -150,13 +150,18 @@ export default function LoginPage() {
 
         {/* The other doors, as buttons: dim links were invisible against the
             photo background. Register is the outline-on-white treatment; the
-            tenant portal gets the gold variant so the two flows read apart. */}
+            tenant portal gets the gold variant so the two flows read apart.
+            Owner report (2026-12-22): the register label still fought the
+            photo. Transparency stays as designed (bg-white/10); what changes
+            is everything around the letters — the panel frosts the photo
+            behind it (backdrop blur), the border steps up a notch, the label
+            goes semibold with a one-pixel text shadow. */}
         <div className="mt-4 flex flex-col gap-2 sm:mt-6">
           <Button
             asChild
             variant="outline"
             size="lg"
-            className="w-full border-white/60 bg-white/10 text-white hover:bg-white/20 hover:text-white dark:border-white/60 dark:text-white"
+            className="w-full border-white/70 bg-white/10 font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-sm [text-shadow:0_1px_2px_rgba(0,0,0,0.55)] hover:bg-white/20 hover:text-white dark:border-white/70 dark:text-white"
           >
             <Link href="/register">{t('auth.register_organization')}</Link>
           </Button>

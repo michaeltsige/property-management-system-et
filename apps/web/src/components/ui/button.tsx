@@ -27,7 +27,13 @@ const buttonVariants = cva(
         outline: 'border border-brand-600 text-brand-700 dark:border-brand-400/70 dark:text-brand-300 hover:bg-brand-50',
         ghost: 'text-body hover:bg-wash-strong',
         destructive: 'bg-red-600 text-white hover:bg-red-700',
-        gold: 'bg-gold-600 text-white hover:bg-gold-700',
+        // Owner request (2026-12-22): white on the dark gold-600 step read
+        // washed-out, especially over photo backgrounds. Gold against the
+        // forest-green brand is right (the landing page pairs amber with deep
+        // green), but the *bright* step belongs on the fill with near-black
+        // ink text: #0b1713 on #e8b22b measures about 9:1. gold-600/700 stay
+        // reserved for text ON gold tints (see globals.css).
+        gold: 'bg-gold-400 text-ink-950 hover:bg-gold-500 hover:text-ink-950',
         link: 'text-brand-700 dark:text-brand-300 underline-offset-4 hover:underline',
       },
       size: {
