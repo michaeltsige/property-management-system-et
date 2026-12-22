@@ -16,6 +16,8 @@ import LoginPage from '@/app/(auth)/login/page';
 import VerifyEmailPage from '@/app/(auth)/verify-email/page';
 import ForgotPasswordPage from '@/app/(auth)/forgot-password/page';
 import ResetPasswordPage from '@/app/(auth)/reset-password/page';
+import RegisterPage from '@/app/(auth)/register/page';
+import { passwordMeetsRules } from '@/components/password-rules';
 import { api, ApiError } from '@/lib/api';
 import type * as ApiModule from '@/lib/api';
 
@@ -53,6 +55,8 @@ vi.mock('@/lib/api', async (importOriginal) => {
       resendVerification: vi.fn(),
       forgotPassword: vi.fn(),
       resetPassword: vi.fn(),
+      register: vi.fn(),
+      workspaceAvailability: vi.fn(),
     },
   };
 });
@@ -185,6 +189,67 @@ describe('forgot-password page', () => {
 
     expect(await screen.findByText(EN_CATALOG['auth.forgot_sent'])).toBeInTheDocument();
     expect(screen.queryByText(/your code is/)).not.toBeInTheDocument();
+  });
+});
+
+describe('register page', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.history.replaceState({}, '', '/register');
+  });
+
+  it('mirrors the server password schema rule for rule', () => {
+    // The three live rules must accept and reject exactly what the server's
+    // passwordSchema does, or the checklist would teach a lie.
+    expect(passwordMeetsRules('karibu2024aa')).toBe(true);
+    expect(passwordMeetsRules('short1')).toBe(false);
+    expect(passwordMeetsRules('onlylettershere')).toBe(false);
+    expect(passwordMeetsRules('1234567890')).toBe(false);
+    expect(passwordMeetsRules('')).toBe(false);
+  });
+
+  it('marks each password rule live while typing', async () => {
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+    const password = screen.getByLabelText('Password');
+
+    // Empty field: the checklist stays hidden; the static hint is the teacher.
+    expect(screen.queryByLabelText('Password requirements')).not.toBeInTheDocument();
+    await user.type(password, 'longenough');
+    const list = screen.getByLabelText('Password requirements');
+    expect(list).toBeInTheDocument();
+    // 'longenough': 10 characters met, a letter met, a number missing.
+    expect(screen.getByText('At least 10 characters').closest('li')).toHaveClass('text-brand-700');
+    expect(screen.getByText('At least one letter').closest('li')).toHaveClass('text-brand-700');
+    expect(screen.getByText('At least one number').closest('li')).toHaveClass('text-danger');
+
+    await user.type(password, '7');
+    expect(screen.getByText('At least one number').closest('li')).toHaveClass('text-brand-700');
+  });
+
+  it('refuses the final submit with a weak password instead of calling the API', async () => {
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+    await user.type(screen.getByLabelText('Organization'), 'Test Org');
+    await user.type(screen.getByLabelText('Full name'), 'Test Owner');
+    await user.type(screen.getByLabelText('Phone'), '+251911223344');
+    await user.type(screen.getByLabelText('Email'), 'owner@example.test');
+    // Letters only: fails the number rule, would fail the server schema too.
+    await user.type(screen.getByLabelText('Password'), 'onlylettershere');
+
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+
+    expect(
+      await screen.findByText(
+        'Enter a stronger password: at least 10 characters with at least one letter and one number.',
+      ),
+    ).toBeInTheDocument();
+    // The wasted request is the point: the API must never hear about it.
+    expect(api.register).not.toHaveBeenCalled();
+    // And the form returns to the step where the password field lives.
+    expect(screen.getByLabelText('Password')).toBeInTheDocument();
   });
 });
 

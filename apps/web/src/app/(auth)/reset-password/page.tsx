@@ -21,6 +21,8 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { usePreferences } from '@/lib/preferences';
 
+import { PasswordRules, passwordMeetsRules } from '@/components/password-rules';
+
 import { Logo } from '@/components/logo';
 import { Alert, Button, Card, CardContent, Input, Label } from '@/components/ui';
 
@@ -47,6 +49,12 @@ export default function ResetPasswordPage() {
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
+    // Same live rules as signup (PasswordRules below): refuse locally instead
+    // of learning the rule from a rejected request.
+    if (!passwordMeetsRules(password)) {
+      setError('Enter a stronger password: at least 10 characters with at least one letter and one number.');
+      return;
+    }
     if (password !== confirm) {
       setError(t('auth.reset_password_mismatch'));
       return;
@@ -139,12 +147,14 @@ export default function ResetPasswordPage() {
                     autoComplete="new-password"
                     minLength={10}
                     required
+                    aria-describedby="password-hint password-rules"
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                   />
-                  <p className="text-[11px] text-muted">
+                  <p id="password-hint" className="text-[11px] text-muted">
                     At least 10 characters, including at least one letter and one number.
                   </p>
+                  <PasswordRules value={password} />
                 </div>
                 <div className="space-y-1">
                   <Label htmlFor="confirm" required>
