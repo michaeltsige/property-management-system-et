@@ -72,7 +72,7 @@ export const EN_CATALOG = {
   'onboarding.registered_hint': 'Your account was created. Retry signing in, or use the Sign in link.',
   'onboarding.first_property': 'Your first property',
   'onboarding.property_hint':
-    'Optional: create an apartment property and up to 200 vacant units. Use 0 to add units later. More detailed property setup is available through the Properties screen and API.',
+    'Optional: create an apartment property and up to 200 vacant units. Use 0 to add units later. More detailed property setup is available through the Properties screen.',
   'onboarding.finish': 'Finish setup',
   'onboarding.skip': 'Skip for now',
   'onboarding.finished': 'Initial setup is finished. Add more properties from Portfolio.',
