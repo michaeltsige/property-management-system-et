@@ -24,11 +24,23 @@ import { Router } from 'express';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 
+import { translationOverrideSchema } from '@pms/shared';
 import { PLAN_DEFS, type PlanId } from '@pms/shared';
 import { paginationSchema, platformOrgStatusSchema, platformSubscriptionSchema, uuidSchema } from '@pms/shared';
+import type { LanguageCode } from '@pms/calendar';
+import {
+  exportSourceTemplate,
+  lintCatalogs,
+  parseCsv,
+  toCsv,
+  translationManagerRows,
+  TRANSLATION_CSV_HEADER,
+  type TranslationOverride,
+  type TranslationStatus,
+} from '@pms/i18n';
 
 import { getPrisma } from '../lib/prisma.js';
-import { conflict, notFound } from '../lib/errors.js';
+import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { pstr, str } from '../lib/query.js';
 import { requireAuth } from '../middleware/context.js';
 import { requirePlatformAdmin } from '../middleware/rbac.js';
@@ -356,6 +368,316 @@ platformRouter.put(
       });
 
       res.json({ subscription: { ...subscription, priceMonthlyMinor: subscription.priceMonthlyMinor?.toString() ?? null } });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+// ---------------------------------------------------------------------------
+// Translations — platform-wide override management (owner request 2026-12-23:
+// one set of translations for the whole project, set here and nowhere else).
+// Since migration 20261223090000 every override row is global
+// (organizationId IS NULL), and a partial unique index guarantees one row per
+// (key, language). The compound @@unique cannot express that (NULLs are
+// distinct in Postgres), which is also why these routes write with
+// findFirst + create/update instead of a compound upsert: the unique input
+// would have to carry a null organizationId, which Prisma cannot target.
+// ---------------------------------------------------------------------------
+
+const platformLanguageQuery = z.object({ language: z.enum(['en', 'am', 'om', 'ti']).default('en') });
+
+type PrismaClient = ReturnType<typeof getPrisma>;
+
+async function loadGlobalOverrides(prisma: PrismaClient | Prisma.TransactionClient): Promise<TranslationOverride[]> {
+  const rows = await prisma.translationOverride.findMany({ where: { organizationId: null } });
+  return rows.map((row) => ({
+    key: row.key,
+    language: row.language as LanguageCode,
+    text: row.text,
+    organizationId: row.organizationId as string | null,
+    status: row.status as TranslationStatus,
+  }));
+}
+
+/** findFirst + create/update for one global override, plus its revision row. */
+async function writeGlobalOverride(
+  tx: Prisma.TransactionClient,
+  input: {
+    key: string;
+    language: string;
+    text: string;
+    status: TranslationStatus;
+    actorUserId: string | null;
+    /** Revision label; defaults to create/update by whether the row existed. */
+    changeType?: 'create' | 'update' | 'import';
+  },
+) {
+  const existing = await tx.translationOverride.findFirst({
+    where: { organizationId: null, key: input.key, language: input.language },
+  });
+  const reviewed = input.status === 'reviewed';
+  const saved = existing
+    ? await tx.translationOverride.update({
+        where: { id: existing.id },
+        data: {
+          text: input.text,
+          status: input.status,
+          reviewedById: reviewed ? input.actorUserId : null,
+          reviewedAt: reviewed ? new Date() : null,
+        },
+      })
+    : await tx.translationOverride.create({
+        data: {
+          organizationId: null,
+          key: input.key,
+          language: input.language,
+          text: input.text,
+          status: input.status,
+          reviewedById: reviewed ? input.actorUserId : null,
+          reviewedAt: reviewed ? new Date() : null,
+        },
+      });
+
+  await tx.translationRevision.create({
+    data: {
+      overrideId: saved.id,
+      previousText: existing?.text ?? null,
+      newText: input.text,
+      changeType: input.changeType ?? (existing ? 'update' : 'create'),
+      changedById: input.actorUserId,
+    },
+  });
+
+  return { saved, existed: existing != null };
+}
+
+/** Every key with English, the current global text and its status. */
+platformRouter.get(
+  '/platform/translations',
+  validate({ query: platformLanguageQuery }),
+  async (req, res, next) => {
+    try {
+      const prisma = getPrisma();
+      const overrides = await loadGlobalOverrides(prisma);
+      const language = (str(req.query.language) ?? 'en') as LanguageCode;
+      const rows = translationManagerRows(language, { organizationId: null, overrides });
+      res.json({ rows, coverage: lintCatalogs().coverage });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+/** CSV of the current global rows (or the empty source template). */
+platformRouter.get(
+  '/platform/translations/export',
+  validate({ query: platformLanguageQuery.extend({ template: z.coerce.boolean().default(false) }) }),
+  async (req, res, next) => {
+    try {
+      const language = (str(req.query.language) ?? 'en') as LanguageCode;
+      if (str(req.query.template) === 'true') {
+        res.type('text/csv').send(exportSourceTemplate());
+        return;
+      }
+      const prisma = getPrisma();
+      const overrides = await loadGlobalOverrides(prisma);
+      const rows = translationManagerRows(language, { organizationId: null, overrides }).map((row) => ({
+        key: row.key,
+        language: row.language,
+        status: row.status,
+        text: row.current,
+        organizationId: null,
+      }));
+      res.type('text/csv').send(toCsv(rows));
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+/**
+ * Import a CSV produced by /export (the browser reads the file and posts its
+ * text, so no multipart parser is needed). Rows become GLOBAL overrides with
+ * history, exactly like the per-organization import that used to live under
+ * /translations/import.
+ */
+platformRouter.post(
+  '/platform/translations/import',
+  validate({
+    body: z.object({
+      csv: z.string().min(1),
+      /** Mark imported rows as reviewed (only after a human checked them). */
+      status: z.enum(['machine_draft', 'unreviewed', 'reviewed']).default('unreviewed'),
+      dryRun: z.boolean().default(true),
+    }),
+  }),
+  async (req, res, next) => {
+    try {
+      const parsed = parseCsv(req.body.csv);
+      const header = (parsed[0] ?? []).map((value) => value.trim().toLowerCase());
+      if (header.join(',') !== TRANSLATION_CSV_HEADER.join(',')) {
+        throw badRequest(`Unexpected CSV header. Expected: ${TRANSLATION_CSV_HEADER.join(',')}`);
+      }
+
+      // A row needs a key, a target language and non-blank text: a
+      // whitespace-only "translation" would blank out the key's UI once
+      // imported (the resolver guards against it, but reject it here too).
+      const rows = parsed
+        .slice(1)
+        .filter((values) => values.length >= 4 && values[0]?.trim() && values[3]?.trim());
+      if (req.body.dryRun) {
+        res.json({ dryRun: true, wouldImport: rows.length });
+        return;
+      }
+
+      const imported = await getPrisma().$transaction(async (tx) => {
+        let imported = 0;
+        for (const values of rows) {
+          const [rawKey, rawLanguage, , rawText] = values as [string, string, string, string];
+          const key = rawKey.trim();
+          const language = rawLanguage.trim();
+          const text = rawText.trim();
+          if (!['am', 'om', 'ti'].includes(language)) continue;
+
+          // History records every imported row as an 'import' change, whether
+          // it created the override or replaced its text (mirrors the old
+          // per-organization import's revision trail).
+          await writeGlobalOverride(tx, {
+            key,
+            language,
+            text,
+            status: req.body.status,
+            actorUserId: req.auth?.userId ?? null,
+            changeType: 'import',
+          });
+          imported += 1;
+        }
+        return imported;
+      });
+
+      await recordAudit(getPrisma(), {
+        organizationId: null,
+        actorUserId: req.auth?.userId,
+        action: 'update',
+        entityType: 'TranslationOverride',
+        entityId: null,
+        after: { imported, status: req.body.status },
+        requestId: req.requestId,
+      });
+
+      res.json({ dryRun: false, imported });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+/** Create or update the GLOBAL override for one key. */
+platformRouter.put(
+  '/platform/translations/:key',
+  validate({
+    params: z.object({ key: z.string().min(3) }),
+    body: translationOverrideSchema.omit({ key: true, organizationId: true }),
+  }),
+  async (req, res, next) => {
+    try {
+      const key = pstr(req, 'key');
+      const language = req.body.language as string;
+      const saved = await getPrisma().$transaction(async (tx) => {
+        const { saved, existed } = await writeGlobalOverride(tx, {
+          key,
+          language,
+          text: req.body.text,
+          status: req.body.status,
+          actorUserId: req.auth?.userId ?? null,
+        });
+        await recordAudit(tx, {
+          organizationId: null,
+          actorUserId: req.auth?.userId,
+          action: existed ? 'update' : 'create',
+          entityType: 'TranslationOverride',
+          entityId: saved.id,
+          before: null,
+          after: { key, language, status: saved.status },
+          requestId: req.requestId,
+        });
+        return saved;
+      });
+
+      res.json({ override: saved });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+/** Remove the GLOBAL override so the shipped catalog is used again (history is kept). */
+platformRouter.delete(
+  '/platform/translations/:key',
+  validate({
+    params: z.object({ key: z.string().min(3) }),
+    query: z.object({ language: z.enum(['en', 'am', 'om', 'ti']) }),
+  }),
+  async (req, res, next) => {
+    try {
+      const prisma = getPrisma();
+      const existing = await prisma.translationOverride.findFirst({
+        where: { organizationId: null, key: pstr(req, 'key'), language: str(req.query.language) ?? 'en' },
+      });
+      if (!existing) throw notFound('No global override exists for this key');
+
+      await prisma.$transaction(async (tx) => {
+        await tx.translationRevision.create({
+          data: {
+            overrideId: existing.id,
+            previousText: existing.text,
+            newText: '',
+            changeType: 'revert',
+            changedById: req.auth?.userId ?? null,
+          },
+        });
+        await tx.translationOverride.delete({ where: { id: existing.id } });
+        await recordAudit(tx, {
+          organizationId: null,
+          actorUserId: req.auth?.userId,
+          action: 'delete',
+          entityType: 'TranslationOverride',
+          entityId: existing.id,
+          before: { key: existing.key, language: existing.language, text: existing.text },
+          requestId: req.requestId,
+        });
+      });
+
+      res.status(204).send();
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+/** Edit history for a key: who changed what, and when. */
+platformRouter.get(
+  '/platform/translations/:key/history',
+  validate({
+    params: z.object({ key: z.string().min(3) }),
+    query: z.object({ language: z.string().min(2).max(2) }),
+  }),
+  async (req, res, next) => {
+    try {
+      const override = await getPrisma().translationOverride.findFirst({
+        where: { organizationId: null, key: pstr(req, 'key'), language: str(req.query.language) ?? 'en' },
+      });
+      if (!override) {
+        res.json({ revisions: [] });
+        return;
+      }
+      const revisions = await getPrisma().translationRevision.findMany({
+        where: { overrideId: override.id },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      });
+      res.json({ revisions });
     } catch (error) {
       next(error);
     }
