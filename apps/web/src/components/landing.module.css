@@ -91,6 +91,16 @@
 
 /* Header and hero --------------------------------------------------------- */
 
+.brand {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+}
+.brand:focus-visible {
+  outline: 3px solid var(--amber);
+  outline-offset: 2px;
+}
+
 .nav {
   display: flex;
   align-items: center;
@@ -181,6 +191,21 @@
   height: 100%;
   width: 74%;
   background: var(--green);
+}
+.sum {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 8px;
+}
+.sum b {
+  font-size: 20px;
+}
+.sum b span {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--mute);
 }
 
 /* The billing year --------------------------------------------------------- */
@@ -1174,17 +1199,307 @@
     display: none;
   }
 }
+
+/*
+ * Phones (owner report, 2026-12-22: "the front page is not mobile friendly at
+ * all, none correctly aligned, some contents are cut"). The two real cuts,
+ * measured at a 360px viewport:
+ *
+ * - the building card was 444px wide inside a 296px column — grid items
+ *   default to min-width:auto, so the unit row's minimum width stretched the
+ *   card off-screen. The units now wrap two-per-row (the building keeps its
+ *   shape) and every element gets a compact phone scale.
+ * - the billing-year strip carried a fixed 880px minimum width inside an
+ *   overflow-x:auto box, so months were "cut" behind an invisible scrollbar.
+ *   On phones the twelve months reflow into a 4-by-3 grid instead: every
+ *   month visible, no scroll.
+ * Everything else is the same design at phone scale: a lighter page gutter,
+ * smaller display type, full-width hero/CTA buttons, and comfortable
+ * touch paddings.
+ */
 @media (max-width: 640px) {
-  .pgrid {
-    grid-template-columns: 1fr;
+  .w {
+    padding: 0 20px;
   }
-  .cust {
+  .nav {
+    height: 64px;
+  }
+  .nav .r {
+    gap: 14px;
+  }
+  .navBtn {
+    padding: 9px 14px;
+    min-height: 40px;
+    font-size: 14px;
+  }
+
+  /* Hero */
+  .hero {
+    padding: 40px 0 64px;
+    gap: 36px;
+  }
+  .hero h1 {
+    font-size: 34px;
+  }
+  .hero p.s {
+    font-size: 17px;
+    margin: 18px 0 24px;
+  }
+  .hero .btn,
+  .cta .btn {
+    display: block;
+    text-align: center;
+  }
+  .roll {
+    padding: 18px 16px;
+  }
+  .roll .row {
+    grid-template-columns: 1fr auto 56px;
+    gap: 8px;
+    padding: 10px 0;
+  }
+  .roll .row b {
+    font-size: 15px;
+  }
+  .sum b {
+    font-size: 17px;
+  }
+  .sum b span {
+    font-size: 12px;
+  }
+
+  /* Section rhythm */
+  .sec {
+    padding: 64px 0;
+  }
+  .sec h2,
+  .cta h2 {
+    font-size: 27px;
+    line-height: 1.15;
+  }
+  .lede {
+    margin-top: 12px;
+    font-size: 15.5px;
+  }
+  .note {
+    font-size: 13px;
     flex-direction: column;
-    align-items: flex-start;
+    gap: 4px;
+  }
+
+  /* The billing year: a 4-by-3 grid instead of a hidden horizontal scroll. */
+  .year {
+    margin-top: 32px;
+    overflow-x: visible;
+  }
+  .cal {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    min-width: 0;
+  }
+  .m {
+    padding: 12px 6px 10px;
+    border-right: 1px solid var(--rule);
+    border-bottom: 1px solid var(--rule);
+  }
+  .m:nth-child(4n) {
+    border-right: 0;
+  }
+  .m:nth-last-child(-n + 4) {
+    border-bottom: 0;
+  }
+  .m .g {
+    font-size: 15px;
+  }
+  .m .l {
+    font-size: 11px;
+  }
+  .bar {
+    width: 28px;
+    height: 56px;
+    margin: 4px 0 6px;
+  }
+  .v {
+    font-size: 10.5px;
+    height: auto;
+    margin-top: 4px;
+  }
+
+  /* The building exhibit at phone scale */
+  .elev {
+    padding: 18px 16px 16px;
+  }
+  .scene {
+    margin: 0 -16px;
+    padding: 40px 16px 0;
+  }
+  .bh h3 {
+    font-size: 20px;
+  }
+  .fl {
+    grid-template-columns: 44px 1fr;
+    gap: 8px;
+    border-left-width: 6px;
+    border-right-width: 6px;
+    padding: 6px 6px 0 0;
+  }
+  .fl > b {
+    padding-left: 6px;
+    font-size: 11px;
+  }
+  .fl > b small {
+    font-size: 10px;
+  }
+  .us {
+    flex-wrap: wrap;
+    gap: 5px;
+    padding-bottom: 8px;
+  }
+  /* Two units per row keeps every card on screen without shrinking the
+     building into an unreadable sliver. */
+  .u {
+    flex: 1 1 42%;
+    min-height: 84px;
+    padding: 8px 7px;
+    font-size: 11px;
+    gap: 1px;
+  }
+  .u b {
+    font-size: 12px;
+  }
+  .u em {
+    font-size: 11px;
+  }
+  .wn {
+    top: 6px;
+    right: 6px;
+    width: 11px;
+    height: 13px;
+  }
+  .tank {
+    right: 14px;
+    top: -18px;
+    width: 28px;
+    height: 20px;
+  }
+  .gr {
+    gap: 20px;
+    height: 40px;
+  }
+  .gr i {
+    width: 44px;
+    height: 36px;
+  }
+  .gl {
+    margin: 0 -16px;
+  }
+  .leg {
+    font-size: 12px;
+    gap: 6px 14px;
+    margin-top: 14px;
+  }
+  .tip {
+    max-width: 150px;
+    font-size: 11.5px;
+  }
+
+  /* Feature list */
+  .fc {
+    padding: 16px;
+    gap: 14px;
+  }
+  .ft {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+  }
+
+  /* Tenant receipt and SMS */
+  .rcpt {
+    margin: 0 auto;
+    font-size: 14px;
+  }
+  .rh {
+    padding: 14px 18px;
+  }
+  .rh .lg {
+    gap: 8px;
+  }
+  .rb {
+    padding: 18px 18px 30px;
+  }
+  .sms {
+    font-size: 15px;
+    padding: 12px 16px;
+    overflow-wrap: break-word;
+  }
+
+  /* Steps */
+  .steps {
+    gap: 24px;
+    margin-top: 32px;
+  }
+  .steps h3 {
+    font-size: 18px;
+  }
+  .steps p {
+    font-size: 15px;
+  }
+
+  /* Pricing */
+  .seg {
+    margin-top: 28px;
   }
   .sg label {
     flex: 1 1 50%;
     text-align: center;
+    padding: 10px 8px;
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .pgrid {
+    grid-template-columns: 1fr;
+    margin-top: 36px;
+  }
+  .pc {
+    padding: 22px 18px 18px;
+  }
+  .pp b {
+    font-size: 32px;
+  }
+  .cust {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 20px;
+  }
+  .cust h3 {
+    font-size: 19px;
+  }
+  .cust .pb {
+    width: 100%;
+    text-align: center;
+  }
+
+  /* FAQ */
+  .faq summary {
+    padding: 16px 0;
+    font-size: 16.5px;
+    gap: 12px;
+  }
+  .faq p {
+    font-size: 14.5px;
+  }
+
+  /* CTA and footer */
+  .cta {
+    padding: 56px 0;
+  }
+  .cta p {
+    margin: 14px 0 24px;
+  }
+  .footTop {
+    padding: 40px 0 32px;
+    gap: 28px;
   }
 }
 

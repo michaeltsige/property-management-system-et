@@ -30,6 +30,7 @@ import { useState } from 'react';
 import { ETHIOPIAN_MONTH_NAMES } from '@pms/calendar';
 import { PLAN_DEFS, type PlanId } from '@pms/shared';
 
+import { Logo } from '@/components/logo';
 import { displayRootDomain } from '@/lib/host';
 
 import s from './landing.module.css';
@@ -218,8 +219,11 @@ export function LandingPage() {
       {/* Masthead ------------------------------------------------------------- */}
       <header className={s.dark}>
         <div className={`${s.w} ${s.nav}`}>
-          <Link href="/" className={s.serif} style={{ fontSize: 24, textDecoration: 'none', color: '#FAFAF6' }}>
-            Rentalo
+          {/* The real Rentalo mark in the masthead (owner request): the light
+              variant, because this rail is the deep-green surface. 48px so the
+              mark's own wordmark carries the brand at nav scale. */}
+          <Link href="/" aria-label="Rentalo home" className={s.brand}>
+            <Logo onDark size={48} />
           </Link>
           <nav aria-label="Sections">
             <a href="#features" className={s.lnk}>
@@ -301,11 +305,10 @@ export function LandingPage() {
               <div>Br 7,000</div>
               <div className={s.ok}>Paid</div>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>
+            <div className={s.sum}>
               <span style={{ color: 'var(--mute)' }}>Collected this month</span>
-              <b style={{ fontSize: 20 }}>
-                Br 27,500{' '}
-                <span style={{ fontSize: 14, fontWeight: 400, color: 'var(--mute)' }}>of Br 37,000</span>
+              <b>
+                Br 27,500 <span>of Br 37,000</span>
               </b>
             </div>
             <div className={s.meter}>
@@ -476,12 +479,10 @@ export function LandingPage() {
             </div>
             <div className={s.rcpt}>
               <div className={s.rh}>
-                <span className={`${s.lg} ${s.serif}`}>
-                  <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
-                    <path d="M3 12L13 4l10 8" fill="none" stroke="#E9B63A" strokeWidth="2.5" />
-                    <path d="M6 12v9h14v-9" fill="none" stroke="#FAFAF6" strokeWidth="2.5" />
-                  </svg>
-                  Rentalo
+                {/* The tenant's ticket carries the real Rentalo mark, not a
+                    stand-in glyph: the light variant against the deep header. */}
+                <span className={s.lg}>
+                  <Logo onDark size={34} />
                 </span>
                 <small>Receipt R-2019-1204</small>
               </div>

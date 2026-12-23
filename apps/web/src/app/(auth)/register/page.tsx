@@ -1,6 +1,7 @@
 'use client';
 
 import { signupBillingSchema, CURRENCIES, slugSchema } from '@pms/shared';
+import { PasswordRules, passwordMeetsRules } from '@/components/password-rules';
 import { SignupBillingForm } from '@/components/signup-billing';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -102,6 +103,15 @@ export default function RegisterPage() {
     setError(null);
     if (slugStatus === 'taken' || slugStatus === 'reserved' || slugStatus === 'invalid') {
       setError(t('onboarding.workspace_invalid'));
+      setPending(false);
+      setStep(0);
+      return;
+    }
+    // The password rules are checked live while typing (PasswordRules below);
+    // this gate refuses the submit before a request can come back with
+    // "Request validation failed — password: …" (owner report, 2026-12-22).
+    if (!passwordMeetsRules(form.password)) {
+      setError('Enter a stronger password: at least 10 characters with at least one letter and one number.');
       setPending(false);
       setStep(0);
       return;
@@ -284,12 +294,14 @@ export default function RegisterPage() {
                     required
                     minLength={10}
                     autoComplete="new-password"
+                    aria-describedby="password-hint password-rules"
                     value={form.password}
                     onChange={(event) => update('password', event.target.value)}
                   />
-                  <p className="text-[11px] text-muted">
+                  <p id="password-hint" className="text-[11px] text-muted">
                     At least 10 characters, including at least one letter and one number.
                   </p>
+                  <PasswordRules value={form.password} />
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-2">
