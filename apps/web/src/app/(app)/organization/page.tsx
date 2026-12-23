@@ -31,7 +31,9 @@ import {
 /**
  * Organization profile: who this landlord is and the defaults every new lease,
  * charge and reminder inherits. All admin/staff configuration lives under the
- * Organization section (this page, Team, Translations).
+ * Organization section (this page, Team, Audit). Translations are NOT an
+ * organization concern anymore — they are platform-wide and live in the
+ * platform console (owner request, 2026-12-23).
  *
  * Every rule a local accountant or lawyer must confirm (late fees, retention)
  * is stored as data and is never hardcoded.

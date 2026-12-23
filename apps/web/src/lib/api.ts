@@ -631,21 +631,22 @@ export const api = {
       body,
     }),
   idTypes: () => apiFetch<{ idTypes: TenantIdType[] }>('/organizations/id-types'),
+  // --- translations (platform-wide; the org-scoped manager is gone) ---------
   translations: (language: string) =>
     apiFetch<{
       rows: TranslationRow[];
       coverage: Record<string, { translated: number; total: number; percent: number }>;
-    }>(`/translations?language=${language}`),
+    }>(`/platform/translations?language=${language}`),
   saveTranslation: (key: string, body: unknown) =>
-    apiFetch<{ override: unknown }>(`/translations/${encodeURIComponent(key)}`, { method: 'PUT', body }),
+    apiFetch<{ override: unknown }>(`/platform/translations/${encodeURIComponent(key)}`, { method: 'PUT', body }),
   /** CSV is text, not JSON: fetched raw so it can be saved to a file verbatim. */
   exportTranslations: async (language: string): Promise<string> => {
-    const response = await rawRequest(`/api/v1/translations/export?language=${language}`);
+    const response = await rawRequest(`/api/v1/platform/translations/export?language=${language}`);
     if (!response.ok) throw await toApiError(response);
     return response.text();
   },
   importTranslations: (csv: string) =>
-    apiFetch<{ imported: number }>('/translations/import', { method: 'POST', body: { csv } }),
+    apiFetch<{ imported: number }>('/platform/translations/import', { method: 'POST', body: { csv } }),
 
   // --- platform console (SaaS operator) -------------------------------------
   platformStats: () => apiFetch<PlatformStats>('/platform/stats'),
