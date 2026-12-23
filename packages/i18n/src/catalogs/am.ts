@@ -847,6 +847,14 @@ export const AM_CATALOG: Partial<Record<TranslationKey, string>> = {
   'platform.subscription.notes': 'ማስታወሻዎች',
   'platform.subscription.none': 'እስካሁን የክፍያ እቅድ መዝገብ የለም — ከታች ይፍጠሩ።',
 
+  // Platform console tabs and the global translation manager; machine drafts, not yet reviewed.
+  'platform.tab.organizations': 'ድርጅቶች',
+  'platform.tab.subscriptions': 'ምዝገባዎች',
+  'platform.tab.translations': 'ትርጉሞች',
+  'platform.org.created': 'የተመዘገበበት',
+  'platform.org.recent_audit': 'የቅርብ ጊዜ እንቅስቃሴ',
+  'platform.translations.hint': 'እዚህ የተቀመጡ ትርጉሞች ለሁሉም ድርጅቶች ይሠራሉ።',
+
   // Workspace door and handoff (subdomain model); machine drafts, not yet reviewed.
   'workspace.copy_address': 'ቅዳ',
   'workspace.address_copied': 'ተቀድቷል።',
