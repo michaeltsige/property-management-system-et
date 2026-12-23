@@ -993,3 +993,50 @@ organization can never shadow platform infrastructure.
   answers a workspace host's door with the display name only; unknown,
   suspended and closed organizations are all the same 404, so the directory
   leaks no state.
+
+## ADR-0043 — Translations are platform-wide: one set for the whole project
+
+Accepted 2026-12-23 (owner request: the Translation Manager belongs in the
+admin console so "we can set the same translations for all of the project
+there", and every trace of the per-organization translations tab is gone).
+
+**Why global-only.** Rentalo sells one product in four languages; letting
+each organization fork the wording produces per-tenant dialects the operator
+cannot see or fix, and the per-org surface duplicated the platform admin's
+global path anyway. One scope, one editor, one review workflow.
+
+**What changed.**
+
+- The Translation Manager lives in the platform console
+  (`/platform?tab=translations`) behind `isPlatformAdmin`; saves write
+  `TranslationOverride` rows with `organizationId IS NULL`.
+- Migration `20261223090000` merges every existing organization override
+  into the global scope — on a (key, language) clash the most recently
+  updated organization text wins on the surviving global row, and every
+  `TranslationRevision` is re-pointed at the survivor so edit history is
+  never lost. A partial unique index `(key, language) WHERE organizationId
+  IS NULL` enforces one global row per pair; the compound `@@unique` never
+  could (Postgres treats NULLs as distinct), and Prisma cannot express
+  partial indexes, so the index intentionally exists only in the migration
+  file.
+- The organization-scoped management routes are removed (404) and the
+  `translations.manage` permission no longer exists — an org admin has no
+  translation write surface at all. `translations.read` stays: the runtime
+  feed (`GET /translations`, `/portal/translations`) serves every staff and
+  portal session and is untouched.
+- The resolver chain is unchanged: organization override → global override →
+  shipped catalog → English. After the migration the first link is always
+  empty, so resolution is global → catalog → English in practice; keeping
+  the chain means the @pms/i18n consumers (portal, notifications, email/SMS
+  templates, jobs) needed no changes.
+
+**Consequences.**
+
+- The `organizationId` column and the resolver's org-override link stay in
+  place (vestigial by data, not by code) — removing them would churn every
+  consumer for zero behavior.
+- The partial unique index is schema drift Prisma cannot see; a future
+  `migrate dev` diff would want to drop it. Do not: it is the only guard
+  against duplicate global rows (and the write path deliberately uses
+  findFirst + create/update rather than a compound upsert, which cannot
+  target a null member anyway).
