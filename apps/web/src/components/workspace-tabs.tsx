@@ -23,7 +23,6 @@ const ROUTE_LABEL_KEYS: Record<string, string> = {
   '/documents': 'nav.documents',
   '/organization': 'nav.organization',
   '/organization/team': 'org.team',
-  '/organization/translations': 'nav.translations',
   '/onboarding': 'onboarding.first_property',
 };
 

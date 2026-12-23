@@ -44,7 +44,6 @@ import {
   DocumentText,
   Element3,
   Home2,
-  LanguageSquare,
   Logout,
   Menu as MenuIcon,
   Notification,
@@ -114,10 +113,11 @@ const NAV_GROUPS: { labelKey: string; items: NavItem[] }[] = [
     items: [
       // /organization itself lives in the account card at the bottom of the
       // rail — account and organization settings are the same surface for an
-      // owner-admin, so the rail does not repeat it.
+      // owner-admin, so the rail does not repeat it. Translations are NOT
+      // here anymore: they are platform-wide and live in the platform
+      // console (owner request, 2026-12-23).
       { href: '/organization/team', labelKey: 'org.team', icon: People },
       { href: '/organization/audit', labelKey: 'nav.audit', icon: ClipboardText },
-      { href: '/organization/translations', labelKey: 'nav.translations', icon: LanguageSquare },
     ],
   },
 ];

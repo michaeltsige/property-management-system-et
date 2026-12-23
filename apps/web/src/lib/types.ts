@@ -361,7 +361,10 @@ export interface TranslationRow {
   language: string;
   status: 'machine_draft' | 'unreviewed' | 'reviewed' | 'missing';
   source: string;
-  overridden: boolean;
+  /** True when a platform-wide override supplies `current` (was mis-typed as
+   *  `overridden` before — the API sends `hasOverride`, so the old field was
+   *  always undefined and the badge never rendered). */
+  hasOverride: boolean;
 }
 
 /** One still-open charge behind the tenant's due balance (overview breakdown). */

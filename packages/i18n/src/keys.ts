@@ -905,6 +905,13 @@ export const EN_CATALOG = {
   'platform.subscription.period_end': 'Period ends',
   'platform.subscription.notes': 'Notes',
   'platform.subscription.none': 'No subscription row yet — create one below.',
+  // Platform console tabs and the global translation manager; machine drafts, not yet reviewed.
+  'platform.tab.organizations': 'Organizations',
+  'platform.tab.subscriptions': 'Subscriptions',
+  'platform.tab.translations': 'Translations',
+  'platform.org.created': 'Registered',
+  'platform.org.recent_audit': 'Recent activity',
+  'platform.translations.hint': 'Overrides set here apply to every organization.',
   // Workspace door and handoff (subdomain model); machine drafts, not yet reviewed.
   'workspace.copy_address': 'Copy',
   'workspace.address_copied': 'Copied.',

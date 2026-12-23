@@ -136,6 +136,25 @@ describe('AppShell', () => {
     expect(sidebar).toBeInTheDocument();
     expect(within(screen.getByRole('main')).queryByText('Bole Demo Property Management')).toBeNull();
   });
+
+  it('keeps translations OUT of the organization section (they are platform-wide since 2026-12-23)', async () => {
+    renderShell();
+    await screen.findByText('page content');
+
+    // Team and Audit stay; the Translations entry is gone from the rail...
+    expect(screen.getAllByRole('link', { name: 'Team' }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('link', { name: 'Audit log' }).length).toBeGreaterThanOrEqual(1);
+    const translations = screen.queryAllByRole('link', { name: 'Translations' });
+    expect(translations).toHaveLength(0);
+
+    // ...and nothing links to the removed route anywhere in the shell.
+    const links = screen.getAllByRole('link');
+    expect(links.some((link) => link.getAttribute('href') === '/organization/translations')).toBe(false);
+
+    // A non-platform session never sees the platform console entry either —
+    // the operator surface (where translations now live) is flag-gated.
+    expect(screen.queryByRole('link', { name: 'Platform console' })).toBeNull();
+  });
 });
 
 it('ends the rail with an account card whose menu reaches organization settings and sign-out', async () => {

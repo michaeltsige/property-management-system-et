@@ -10,7 +10,6 @@ import { useAction, useAsync } from '@/lib/hooks';
 import { LANGUAGES, usePreferences } from '@/lib/preferences';
 import { cn } from '@/lib/utils';
 
-import { PageHeader } from '@/components/app-shell';
 import {
   Alert,
   Badge,
@@ -37,14 +36,20 @@ const FILTERS: { id: Filter; labelKey: string }[] = [
 ];
 
 /**
- * Translation Manager.
+ * Translation Manager — the platform console's Translations tab.
  *
- * Shows every key with its English source, the text the chosen language currently
- * resolves to, and where that text came from — so an unreviewed machine draft is
- * visible rather than silently shipped. Overrides are saved per organization and
- * keep their history; CSV import/export round-trips with the API.
+ * Moved here from the organization section (owner request, 2026-12-23):
+ * translations are ONE set for the whole project, so they are set by the
+ * platform operator, not per organization. Every save writes a platform-wide
+ * override (organizationId IS NULL) through /platform/translations/*; the
+ * shipped catalogs stay the fallback and every edit keeps its history.
+ *
+ * Shows every key with its English source, the text the chosen language
+ * currently resolves to, and where that text came from — so an unreviewed
+ * machine draft is visible rather than silently shipped. CSV import/export
+ * round-trips with the API.
  */
-export default function TranslationsPage() {
+export function TranslationManager() {
   const { t, language, refreshOverrides } = usePreferences();
   const [target, setTarget] = useState<LanguageCode>(language === 'en' ? 'am' : language);
   const [filter, setFilter] = useState<Filter>('all');
@@ -60,7 +65,7 @@ export default function TranslationsPage() {
         return false;
       if (filter === 'machine_draft' && row.status !== 'machine_draft') return false;
       if (filter === 'reviewed' && row.status !== 'reviewed') return false;
-      if (filter === 'overridden' && !row.overridden) return false;
+      if (filter === 'overridden' && !row.hasOverride) return false;
       if (search.trim()) {
         const needle = search.toLowerCase();
         return row.key.toLowerCase().includes(needle) || row.english.toLowerCase().includes(needle);
@@ -109,54 +114,54 @@ export default function TranslationsPage() {
 
   return (
     <div>
-      <PageHeader
-        titleKey="nav.translations"
-        description={
-          coverage
-            ? `${coverage.translated}/${coverage.total} (${coverage.percent}%) · ${t('translation.status.machine_draft')}`
-            : undefined
-        }
-        actions={
-          <>
-            <Select
-              value={target}
-              onChange={(event) => setTarget(event.target.value as LanguageCode)}
-              className="h-9 w-40"
-              aria-label={t('preferences.language')}
-            >
-              {LANGUAGES.map((option) => (
-                <option key={option.code} value={option.code}>
-                  {option.label}
-                </option>
-              ))}
-            </Select>
-            <Input
-              aria-label={t('common.search')}
-              placeholder={t('common.search')}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              className="h-9 w-40"
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+        <p className="max-w-xl text-sm text-muted">{t('platform.translations.hint')}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Select
+            value={target}
+            onChange={(event) => setTarget(event.target.value as LanguageCode)}
+            className="h-9 w-40"
+            aria-label={t('preferences.language')}
+          >
+            {LANGUAGES.map((option) => (
+              <option key={option.code} value={option.code}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+          <Input
+            aria-label={t('common.search')}
+            placeholder={t('common.search')}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className="h-9 w-40"
+          />
+          <Button variant="secondary" onClick={() => void exportCsv()}>
+            <Import className="h-4 w-4" />
+            {t('translation.export')}
+          </Button>
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-line bg-surface px-3 py-2 text-sm">
+            <Export className="h-4 w-4" />
+            {t('translation.import')}
+            <input
+              type="file"
+              accept="text/csv"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void importCsv(file);
+              }}
             />
-            <Button variant="secondary" onClick={() => void exportCsv()}>
-              <Import className="h-4 w-4" />
-              {t('translation.export')}
-            </Button>
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-line bg-surface px-3 py-2 text-sm">
-              <Export className="h-4 w-4" />
-              {t('translation.import')}
-              <input
-                type="file"
-                accept="text/csv"
-                className="hidden"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) void importCsv(file);
-                }}
-              />
-            </label>
-          </>
-        }
-      />
+          </label>
+        </div>
+      </div>
+
+      {coverage ? (
+        <p className="mb-2 text-[11px] text-muted tabular">
+          {coverage.translated}/{coverage.total} ({coverage.percent}%) ·{' '}
+          {t('translation.status.machine_draft')}
+        </p>
+      ) : null}
 
       {message ? (
         <Alert tone="success" className="mb-3">
@@ -236,7 +241,7 @@ export default function TranslationsPage() {
                       >
                         {t(`translation.status.${row.status}` as never)}
                       </Badge>
-                      {row.overridden ? (
+                      {row.hasOverride ? (
                         <span className="mt-1 block text-[10px] text-brand-700 dark:text-brand-300">
                           {t('translation.override')}
                         </span>
@@ -250,7 +255,7 @@ export default function TranslationsPage() {
                         size="icon"
                         disabled={pending || edits[row.key] === undefined}
                         onClick={() => void save(row.key)}
-                        title={t('common.save')}
+                        aria-label={`${t('common.save')} ${row.key}`}
                       >
                         <Save2 className="h-4 w-4" />
                       </Button>

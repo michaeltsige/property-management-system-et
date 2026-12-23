@@ -893,6 +893,14 @@ export const OM_CATALOG: Partial<Record<TranslationKey, string>> = {
   'platform.subscription.notes': 'Yaadachiisa',
   'platform.subscription.none': 'Karoora kaffalaa hin jiru — asiin uumi.',
 
+  // Platform console tabs and the global translation manager; machine drafts, not yet reviewed.
+  'platform.tab.organizations': 'Dhaabbilee',
+  'platform.tab.subscriptions': 'Galmeessota',
+  'platform.tab.translations': 'Tiggeessota',
+  'platform.org.created': 'Guyaa galmeessaa',
+  'platform.org.recent_audit': 'Sochii dhiyoo',
+  'platform.translations.hint': 'Tiggeessiwwan asitti saagaman dhaabbilee hunda irratti hojjatu.',
+
   // Workspace door and handoff (subdomain model); machine drafts, not yet reviewed.
   'workspace.copy_address': 'Baadhadhaa',
   'workspace.address_copied': 'Baadhatameera.',

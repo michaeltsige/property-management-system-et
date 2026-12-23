@@ -846,6 +846,14 @@ export const TI_CATALOG: Partial<Record<TranslationKey, string>> = {
   'platform.subscription.notes': 'ሕግላት',
   'platform.subscription.none': 'ውዕል ክፍሊ የሎን — ካብ ትሕቲ ፍጠርዎ።',
 
+  // Platform console tabs and the global translation manager; machine drafts, not yet reviewed.
+  'platform.tab.organizations': 'ድርጅታት',
+  'platform.tab.subscriptions': 'ምዝገባታት',
+  'platform.tab.translations': 'ትርጉማት',
+  'platform.org.created': 'ዕለት ምዝገባ',
+  'platform.org.recent_audit': 'ኣብ ጥቓቕነት ዝተገበሩ ተግባራት',
+  'platform.translations.hint': 'ትርጉማት ኣብዚ ዝተቐመጣ ንኹሉ ድርጅታት ይሰርሕ።',
+
   // Workspace door and handoff (subdomain model); machine drafts, not yet reviewed.
   'workspace.copy_address': 'ቕዳ',
   'workspace.address_copied': 'ተቐዲሙ ኣሎ።',

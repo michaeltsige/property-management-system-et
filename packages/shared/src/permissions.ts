@@ -21,8 +21,12 @@ export const PERMISSIONS = [
   'users.invite',
   'users.manage',
   'roles.manage',
+  // Reading is still a staff permission: the runtime translation feed
+  // (GET /translations) serves every staff session's overrides. Managing
+  // overrides is no longer an organization permission at all — since
+  // 2026-12-23 overrides are platform-wide and only the platform console
+  // writes them (see routes/platform.ts).
   'translations.read',
-  'translations.manage',
   'audit.read',
   // portfolio
   'owners.read',
