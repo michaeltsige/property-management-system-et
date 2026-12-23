@@ -809,7 +809,12 @@ model Notice {
 
 model TranslationOverride {
   id             String   @id @default(uuid()) @db.Uuid
-  // null = platform-wide override available to every organization.
+  // null = platform-wide override. Since 2026-12-23 every override is
+  // platform-wide: translations are managed only in the platform console
+  // (migration 20261223090000 merged all organization rows into the global
+  // scope, and a partial unique index keeps one global row per key+language).
+  // The column stays (nullable by design) so the resolver chain and the
+  // revision history keep working unchanged.
   organizationId String?  @db.Uuid
   key            String
   language       String
