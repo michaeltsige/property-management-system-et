@@ -28,6 +28,7 @@ import { useEffect, useState } from 'react';
 
 import { api } from '@/lib/api';
 import { formatAmount, formatDate, statusTone } from '@/lib/format';
+import { currentHost } from '@/lib/host';
 import { useAction, useAsync, type AsyncState } from '@/lib/hooks';
 import { usePreferences } from '@/lib/preferences';
 import { cn } from '@/lib/utils';
@@ -94,11 +95,15 @@ export default function PlatformPage() {
   const { t, session, ready } = usePreferences();
 
   // Staff shell already bounces tenants; this additionally bounces staff who
-  // are not platform operators (the API would 403 every call anyway).
+  // are not platform operators (the API would 403 every call anyway). On the
+  // console's own host (admin.ROOT_DOMAIN) the exit is its login — /dashboard
+  // there would only be redirected straight back here by the middleware.
   useEffect(() => {
     if (!ready) return;
     if (!session) router.replace('/login');
-    else if (session.user.isPlatformAdmin !== true) router.replace('/dashboard');
+    else if (session.user.isPlatformAdmin !== true) {
+      router.replace(currentHost().kind === 'platform' ? '/login' : '/dashboard');
+    }
   }, [ready, session, router]);
 
   // The tab lives in the URL (?tab=) so a refresh or a shared link reopens

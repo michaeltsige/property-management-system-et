@@ -6,9 +6,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   DEFAULT_ROOT_DOMAIN,
+  PLATFORM_HOST_LABEL,
   currentHost,
   displayRootDomain,
   parseWorkspaceHost,
+  platformHostPath,
+  platformHostname,
   rootDomain,
   workspaceHostname,
 } from './host';
@@ -49,6 +52,23 @@ describe('parseWorkspaceHost', () => {
     expect(parseWorkspaceHost('status.rentalo.et', 'rentalo.et')).toEqual({ kind: 'main' });
   });
 
+  it("recognizes the console's own host: admin.ROOT_DOMAIN is the platform kind", () => {
+    // The owner's ask (2026-12-23): the console answers at
+    // admin.rentalo.addiskart.com — the label is reserved, so no organization
+    // can ever own this address.
+    expect(parseWorkspaceHost('admin.rentalo.addiskart.com', 'rentalo.addiskart.com')).toEqual({
+      kind: 'platform',
+    });
+    expect(parseWorkspaceHost('admin.rentalo.et', 'rentalo.et')).toEqual({ kind: 'platform' });
+    expect(parseWorkspaceHost('ADMIN.Rentalo.et.', 'rentalo.et')).toEqual({ kind: 'platform' });
+  });
+
+  it('keeps every other reserved label on the main site — only admin is the console', () => {
+    expect(parseWorkspaceHost('console.rentalo.et', 'rentalo.et')).toEqual({ kind: 'main' });
+    expect(parseWorkspaceHost('manage.rentalo.et', 'rentalo.et')).toEqual({ kind: 'main' });
+    expect(parseWorkspaceHost('platform.rentalo.et', 'rentalo.et')).toEqual({ kind: 'main' });
+  });
+
   it('rejects deep and malformed labels: they belong to the main site', () => {
     expect(parseWorkspaceHost('a.b.rentalo.et', 'rentalo.et')).toEqual({ kind: 'main' });
     expect(parseWorkspaceHost('bad_label.rentalo.et', 'rentalo.et')).toEqual({ kind: 'main' });
@@ -67,6 +87,61 @@ describe('parseWorkspaceHost', () => {
       kind: 'workspace',
       slug: 'acme',
     });
+    // admin.localhost resolves to 127.0.0.1 in modern browsers, so the
+    // console's door is reachable in local development too.
+    expect(parseWorkspaceHost('admin.localhost', DEFAULT_ROOT_DOMAIN)).toEqual({ kind: 'platform' });
+  });
+});
+
+describe('platformHostname and platformHostPath', () => {
+  it('derives the console address from the root domain alone', () => {
+    // Moving the deployment to rentalo.et moves the console with it — no
+    // hardcoded domain anywhere.
+    expect(PLATFORM_HOST_LABEL).toBe('admin');
+    expect(platformHostname('rentalo.addiskart.com')).toBe('admin.rentalo.addiskart.com');
+    expect(platformHostname('rentalo.et')).toBe('admin.rentalo.et');
+  });
+
+  it('serves the console at the admin host root', () => {
+    expect(platformHostPath('/')).toEqual({ action: 'console' });
+  });
+
+  it('passes the console, its credential doors, the API proxy and the offline fallback', () => {
+    for (const pathname of [
+      '/platform',
+      '/platform/anything',
+      '/login',
+      '/forgot-password',
+      '/reset-password',
+      '/verify-email',
+      '/offline',
+      '/api/session/login',
+      '/api/v1/platform/organizations',
+    ]) {
+      expect(platformHostPath(pathname)).toEqual({ action: 'pass' });
+    }
+  });
+
+  it('sends every other surface back to the console — no marketing, no signup, no portal there', () => {
+    for (const pathname of [
+      '/dashboard',
+      '/pricing',
+      '/register',
+      '/portal/login',
+      '/workspace',
+      '/workspace-handoff',
+      '/accept-invite',
+      '/organization',
+    ]) {
+      expect(platformHostPath(pathname)).toEqual({ action: 'redirectToConsole' });
+    }
+  });
+
+  it('does not let a lookalike path slip past: prefixes must actually match', () => {
+    expect(platformHostPath('/platformness')).toEqual({ action: 'redirectToConsole' });
+    expect(platformHostPath('/apiv1')).toEqual({ action: 'redirectToConsole' });
+    expect(platformHostPath('/loginx')).toEqual({ action: 'redirectToConsole' });
+    expect(platformHostPath('/offline/page')).toEqual({ action: 'redirectToConsole' });
   });
 });
 
@@ -103,6 +178,7 @@ describe('currentHost and workspaceHostname', () => {
       kind: 'workspace',
       slug: 'rentalo-hq',
     });
+    expect(currentHost('admin.rentalo.addiskart.com')).toEqual({ kind: 'platform' });
     expect(currentHost('rentalo.addiskart.com').kind).toBe('main');
     expect(currentHost('www.rentalo.addiskart.com').kind).toBe('main');
   });

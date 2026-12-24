@@ -9,7 +9,7 @@
 
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EN_CATALOG } from '@pms/i18n';
 
 import LoginPage from '@/app/(auth)/login/page';
@@ -20,12 +20,30 @@ import RegisterPage from '@/app/(auth)/register/page';
 import { passwordMeetsRules } from '@/components/password-rules';
 import { api, ApiError } from '@/lib/api';
 import type * as ApiModule from '@/lib/api';
+import type * as HostModule from '@/lib/host';
 
-const context = vi.hoisted(() => ({ replace: vi.fn(), signIn: vi.fn() }));
+const context = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), signIn: vi.fn() }));
+
+// Which host the page thinks it is on: 'main' by default, individual tests
+// move it to the console's door (admin.ROOT_DOMAIN) or a workspace host.
+const hostContext = vi.hoisted(() => ({ kind: 'main' as 'main' | 'workspace' | 'platform' }));
 
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace: context.replace, push: vi.fn() }),
+  useRouter: () => ({ replace: context.replace, push: context.push }),
 }));
+
+vi.mock('@/lib/host', async (importOriginal) => {
+  const original = await importOriginal<typeof HostModule>();
+  return {
+    ...original,
+    currentHost: () =>
+      hostContext.kind === 'platform'
+        ? { kind: 'platform' }
+        : hostContext.kind === 'workspace'
+          ? { kind: 'workspace', slug: 'rentalo-hq' }
+          : { kind: 'main' },
+  };
+});
 
 vi.mock('@/lib/preferences', () => ({
   usePreferences: () => ({
@@ -57,6 +75,7 @@ vi.mock('@/lib/api', async (importOriginal) => {
       resetPassword: vi.fn(),
       register: vi.fn(),
       workspaceAvailability: vi.fn(),
+      createWorkspaceHandoff: vi.fn(),
     },
   };
 });
@@ -64,6 +83,13 @@ vi.mock('@/lib/api', async (importOriginal) => {
 describe('login page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    hostContext.kind = 'main';
+  });
+
+  // The handoff tests stub the whole location object (jsdom's real one cannot
+  // be spied); later describes read the real window.location, so restore it.
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('offers the verify-email door when the API reports an unverified address', async () => {
@@ -105,6 +131,122 @@ describe('login page', () => {
 
     await waitFor(() => expect(context.signIn).toHaveBeenCalled());
     expect(context.replace).toHaveBeenCalledWith('/dashboard');
+  });
+
+  it('shows only operator credentials on the console host — no register door, no tenant portal', () => {
+    // admin.ROOT_DOMAIN is the console's door: the marketing signup and the
+    // tenant portal belong to the main site and workspace hosts.
+    hostContext.kind = 'platform';
+    render(<LoginPage />);
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: EN_CATALOG['auth.register_organization'] }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: EN_CATALOG['auth.tenant_portal'] })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Forgot password?' })).toBeInTheDocument();
+  });
+
+  it('signs a platform admin straight into the console on the console host, membership or not', async () => {
+    // The owner's accounts are platform admins WITH a membership (option C):
+    // on admin.rentalo.addiskart.com the console is the door they walked
+    // through — no workspace handoff, the session presents platform-only.
+    hostContext.kind = 'platform';
+    const user = userEvent.setup();
+    vi.mocked(api.login).mockResolvedValue({
+      user: { id: 'u1', email: 'owner@example.test', fullName: 'O', language: 'en', isPlatformAdmin: true } as never,
+      organization: {
+        id: 'o1',
+        name: 'Rentalo HQ',
+        slug: 'rentalo-hq',
+        currency: 'ETB',
+        workspaceUrl: 'https://rentalo-hq.rentalo.addiskart.com',
+      } as never,
+      role: 'owner_admin',
+      memberships: [],
+    });
+    render(<LoginPage />);
+    await user.type(screen.getByLabelText('Email'), 'owner@example.test');
+    await user.type(screen.getByLabelText('Password'), 'StrongPass123');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() => expect(context.signIn).toHaveBeenCalled());
+    expect(context.signIn.mock.calls[0][0].platformOnly).toBe(true);
+    expect(context.replace).toHaveBeenCalledWith('/platform');
+    expect(api.createWorkspaceHandoff).not.toHaveBeenCalled();
+  });
+
+  // jsdom's real location cannot be spied (non-configurable), so the whole
+  // object is stubbed for the handoff tests — the page only calls assign().
+  function stubLocationAssign(): ReturnType<typeof vi.fn> {
+    const assign = vi.fn();
+    vi.stubGlobal('location', {
+      assign,
+      hostname: 'localhost',
+      origin: 'http://localhost:3000',
+      href: 'http://localhost:3000/login',
+    });
+    return assign;
+  }
+
+  it('hands a stray member off to their workspace when they use the console host', async () => {
+    // A non-admin has no business in the console: from admin.ROOT_DOMAIN they
+    // are sent to their own workspace exactly as from the main site.
+    hostContext.kind = 'platform';
+    const user = userEvent.setup();
+    const assign = stubLocationAssign();
+    vi.mocked(api.login).mockResolvedValue({
+      user: { id: 'u2', email: 'staff@example.test', fullName: 'S', language: 'en' } as never,
+      organization: {
+        id: 'o1',
+        name: 'Rentalo HQ',
+        slug: 'rentalo-hq',
+        currency: 'ETB',
+        workspaceUrl: 'https://rentalo-hq.rentalo.addiskart.com',
+      } as never,
+      role: 'manager',
+      memberships: [],
+    });
+    vi.mocked(api.createWorkspaceHandoff).mockResolvedValue({ ticket: 'ticket-123' });
+    render(<LoginPage />);
+    await user.type(screen.getByLabelText('Email'), 'staff@example.test');
+    await user.type(screen.getByLabelText('Password'), 'StrongPass123');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    expect(assign.mock.calls[0][0]).toContain(
+      'https://rentalo-hq.rentalo.addiskart.com/workspace-handoff?ticket=ticket-123',
+    );
+    expect(context.signIn.mock.calls[0][0].platformOnly).toBeFalsy();
+  });
+
+  it('still hands a platform admin off to their workspace from the main site', async () => {
+    // Unchanged legacy behavior: the main site is the marketing + signup
+    // door; even an operator with the platform flag lands in their org app
+    // when they sign in there.
+    hostContext.kind = 'main';
+    const user = userEvent.setup();
+    const assign = stubLocationAssign();
+    vi.mocked(api.login).mockResolvedValue({
+      user: { id: 'u1', email: 'owner@example.test', fullName: 'O', language: 'en', isPlatformAdmin: true } as never,
+      organization: {
+        id: 'o1',
+        name: 'Rentalo HQ',
+        slug: 'rentalo-hq',
+        currency: 'ETB',
+        workspaceUrl: 'https://rentalo-hq.rentalo.addiskart.com',
+      } as never,
+      role: 'owner_admin',
+      memberships: [],
+    });
+    vi.mocked(api.createWorkspaceHandoff).mockResolvedValue({ ticket: 'ticket-456' });
+    render(<LoginPage />);
+    await user.type(screen.getByLabelText('Email'), 'owner@example.test');
+    await user.type(screen.getByLabelText('Password'), 'StrongPass123');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    expect(assign.mock.calls[0][0]).toContain('workspace-handoff?ticket=ticket-456');
+    expect(context.replace).not.toHaveBeenCalledWith('/platform');
   });
 });
 

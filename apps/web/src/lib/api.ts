@@ -107,9 +107,33 @@ export const PLATFORM_DISPLAY_ORG = {
   language: 'en',
 } as const satisfies StoredSession['organization'];
 
-/** Where a fresh login lands: platform-only operators go to the console. */
-export function loginDestination(platformOnly: boolean): '/platform' | '/dashboard' {
-  return platformOnly ? '/platform' : '/dashboard';
+/**
+ * Where a fresh login lands. The platform console answers at
+ * `admin.ROOT_DOMAIN` (owner request, 2026-12-23), and that door belongs to
+ * the console: an operator signing in THERE stays in the console even when
+ * they also hold an organization membership — their workspace is one bookmark
+ * away, on its own host, exactly as before.
+ *
+ * - 'platform' — the console, presented as a platform-only session (the shell
+ *   shows the Platform group alone);
+ * - 'dashboard' — straight into the org app: a workspace host, or a main-site
+ *   login with no workspace address to hand off to;
+ * - 'handoff' — the session cookie belongs to this host but the user's console
+ *   lives on `slug.ROOT_DOMAIN`: hand the session over with a one-time ticket.
+ */
+export type LoginRoute = 'platform' | 'dashboard' | 'handoff';
+
+export function loginRoute(
+  hostKind: 'main' | 'workspace' | 'platform',
+  login: { platformOnly: boolean; isPlatformAdmin: boolean; hasWorkspaceUrl: boolean },
+): LoginRoute {
+  if (login.platformOnly) return 'platform';
+  // The admin host is the console's door: a platform admin signing in here
+  // wants the console, membership or not.
+  if (hostKind === 'platform' && login.isPlatformAdmin) return 'platform';
+  if (hostKind === 'workspace') return 'dashboard';
+  if (login.hasWorkspaceUrl) return 'handoff';
+  return 'dashboard';
 }
 
 const STORAGE_KEY = 'pms.session.v1';

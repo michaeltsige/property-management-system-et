@@ -7,6 +7,12 @@
  *
  * - `ROOT_DOMAIN` and `www.ROOT_DOMAIN` — the main site: the marketing page,
  *   signup, and the user-level doors (verify-email, password reset).
+ * - `admin.ROOT_DOMAIN` — the platform console's own door (owner request,
+ *   2026-12-23: "ideally it should be admin.rentalo.addiskart.com"). Its root
+ *   IS the console and everything else there redirects to it; see
+ *   `platformHostPath`. The label is reserved, so no organization can ever
+ *   take it, and it derives from ROOT_DOMAIN alone — moving the deployment to
+ *   rentalo.et moves the console to admin.rentalo.et with no code change.
  * - `slug.ROOT_DOMAIN` — an organization's workspace: its own sign-in door,
  *   console, and tenant portal. The slug must be a valid workspace label that
  *   is not one of the platform's reserved labels (`api`, `www`, `mail`, …).
@@ -29,7 +35,13 @@ export function rootDomain(env: Record<string, string | undefined> = {}): string
 
 const WORKSPACE_LABEL = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-export type ParsedHost = { kind: 'main' } | { kind: 'workspace'; slug: string };
+/** The reserved label that hosts the platform console: `admin.ROOT_DOMAIN`. */
+export const PLATFORM_HOST_LABEL = 'admin';
+
+export type ParsedHost =
+  | { kind: 'main' }
+  | { kind: 'workspace'; slug: string }
+  | { kind: 'platform' };
 
 /**
  * Classify a hostname (no port, already lowercased by the caller).
@@ -44,6 +56,8 @@ export function parseWorkspaceHost(hostname: string, root: string = DEFAULT_ROOT
     // A workspace label is a single dot-free slug; anything deeper belongs to
     // the main site, not to an organization.
     if (!label.includes('.') && WORKSPACE_LABEL.test(label) && label.length <= 60) {
+      // The one label the platform keeps for itself: the console's door.
+      if (label === PLATFORM_HOST_LABEL) return { kind: 'platform' };
       if (!isReservedOrgSlug(label)) return { kind: 'workspace', slug: label };
     }
   }
@@ -86,6 +100,51 @@ export function currentHost(hostname: string = typeof window === 'undefined' ? '
  */
 export function workspaceHostname(slug: string, root: string = rootDomain()): string {
   return `${slug}.${root}`;
+}
+
+/**
+ * The platform console's address for display and links: `admin.{root}`. Like
+ * every workspace address it derives from the configured ROOT_DOMAIN, so a
+ * domain move (rentalo.addiskart.com → rentalo.et) is env-only.
+ */
+export function platformHostname(root: string = rootDomain()): string {
+  return `${PLATFORM_HOST_LABEL}.${root}`;
+}
+
+/** What the platform host does with a request path (see middleware.ts). */
+export type PlatformHostPath =
+  | { action: 'console' }
+  | { action: 'pass' }
+  | { action: 'redirectToConsole' };
+
+/**
+ * Path policy for `admin.ROOT_DOMAIN` — the console's own door, and nothing
+ * else. The admin host is deliberately single-minded: an operator who types
+ * its address lands on the console (signed out → its login), and no marketing
+ * or workspace surface ever renders there.
+ *
+ * - `/` rewrites to the console itself (`?tab=` survives, so a shared
+ *   `admin.rentalo.addiskart.com/?tab=translations` link works);
+ * - the console, the credential doors (login, password reset, email
+ *   verification), the same-origin API proxy and the PWA offline fallback
+ *   pass through untouched;
+ * - everything else redirects to the console — marketing, signup, the tenant
+ *   portal and every workspace surface live on their own hosts.
+ */
+const PLATFORM_HOST_EXACT_PATHS = new Set([
+  '/login',
+  '/forgot-password',
+  '/reset-password',
+  '/verify-email',
+  '/offline',
+]);
+
+export function platformHostPath(pathname: string): PlatformHostPath {
+  if (pathname === '/') return { action: 'console' };
+  if (pathname === '/platform' || pathname.startsWith('/platform/')) return { action: 'pass' };
+  if (pathname.startsWith('/api/')) return { action: 'pass' };
+  if (PLATFORM_HOST_EXACT_PATHS.has(pathname)) return { action: 'pass' };
+  return { action: 'redirectToConsole' };
 }
 
 /**
