@@ -73,10 +73,12 @@ export type MembershipStatus = (typeof MEMBERSHIP_STATUSES)[number];
  * Each subscribing organization gets a workspace of its own at
  * `slug.ROOT_DOMAIN` (see `Organization.slug`), so these labels can never be
  * handed out: `api.ROOT_DOMAIN` is the API host, `www` is the marketing page,
- * `portal`/`login`/`status` would read as platform pages, and mail/DNS labels
- * (`smtp`, `ns1`, …) collide with infrastructure. Signup validation rejects a
- * reserved choice outright; slug auto-generation skips past reserved candidates
- * the same way it skips taken ones.
+ * `admin.ROOT_DOMAIN` is the platform console's own door (ADR-0044 — the app
+ * routes it, never an organization), `portal`/`login`/`status` would read as
+ * platform pages, and mail/DNS labels (`smtp`, `ns1`, …) collide with
+ * infrastructure. Signup validation rejects a reserved choice outright; slug
+ * auto-generation skips past reserved candidates the same way it skips taken
+ * ones.
  */
 export const RESERVED_ORG_SLUGS = [
   'admin',

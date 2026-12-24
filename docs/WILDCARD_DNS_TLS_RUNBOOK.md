@@ -14,7 +14,8 @@ already live:
 
 - `apps/web/src/middleware.ts` classifies every request's host: apex / unknown → main site,
   `slug.ROOT_DOMAIN` → that organization's workspace (it injects `x-org-slug`, rewrites `/`
-  to the sign-in door).
+  to the sign-in door), `admin.ROOT_DOMAIN` → the platform console (root rewrites to
+  `/platform`, foreign paths redirect there, no `x-org-slug` — ADR-0044).
 - `apps/web/src/lib/host.ts` + `RESERVED_ORG_SLUGS` (37 reserved labels: `api`, `app`,
   `www`, `mail`, `demo`, `ns1`, `staging`, `test`, …) make collisions with platform names
   impossible.
@@ -223,6 +224,9 @@ curl -sI https://rentalo-hq.rentalo.addiskart.com/    # → 200, the "Rentalo HQ
   - unknown slug, e.g. `https://no-such-org.rentalo.addiskart.com/` → the "no workspace" door;
   - reserved label, e.g. `https://demo.rentalo.addiskart.com/` → the main-site landing
     (reserved labels can never be workspaces);
+  - `https://admin.rentalo.addiskart.com/` → the platform console's own door: signed out
+    it shows the operator login (ADR-0044); sign in with an operator account and the
+    three-tab console (Organizations / Subscriptions / Translations) opens;
   - `https://api.rentalo.addiskart.com/health` → `{"status":"ok"}` (unchanged).
 - Cert: `echo | openssl s_client -connect rentalo.addiskart.com:443 \
   -servername rentalo-hq.rentalo.addiskart.com 2>/dev/null | openssl x509 -noout \
@@ -256,7 +260,9 @@ Every step is additive and independent:
   deeper labels as the main site).
 - No CAA record exists on the zone, so nothing blocks Let's Encrypt issuance.
 - `RESERVED_ORG_SLUGS` is enforced at signup and in the middleware; the DNS wildcard
-  cannot hand a platform label to a customer.
+  cannot hand a platform label to a customer. One reserved label is actively routed:
+  `admin.ROOT_DOMAIN` is the platform console's own door (ADR-0044), served by this same
+  wildcard block and the app itself.
 
 ## Appendix A — observed `addiskart.com` zone (probed 2026-12-20)
 

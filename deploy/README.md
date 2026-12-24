@@ -173,6 +173,14 @@ password is printed only for accounts created in that run. An operator account
 that already belongs to another organization is left exactly where it is —
 one account, one organization.
 
+The Platform console also has its own door at `admin.<ROOT_DOMAIN>`
+(`admin.rentalo.addiskart.com` today, `admin.rentalo.et` after the move — the
+address derives from ROOT_DOMAIN, like every workspace). Open it, sign in
+with an operator account, and you land straight in the three-tab console
+(Organizations / Subscriptions / Translations) even though the account also
+holds a membership; the main site keeps sending members to their workspace as
+before.
+
 ### 3b. Operator portfolio content seed (automatic on every deploy)
 
 `prisma/seed-content.ts` fills the operator organization — the same
@@ -243,6 +251,9 @@ If port 3000/4000 conflicts with another app on this VPS, change only the
 3. Tenant portal: sign in with `+251911000001`; with mock SMS the OTP is in
    `docker compose -f deploy/docker-compose.prod.yml logs worker`.
 4. Direct API check: `curl https://api.your-domain/health` → `{"status":"ok"}`.
+5. Platform console door: `https://admin.<your-domain>` shows the operator
+   login (never the marketing page); wrong paths there redirect to the
+   console itself.
 
 ## 6. Backups
 
