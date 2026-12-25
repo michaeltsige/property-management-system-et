@@ -1040,3 +1040,58 @@ global path anyway. One scope, one editor, one review workflow.
   against duplicate global rows (and the write path deliberately uses
   findFirst + create/update rather than a compound upsert, which cannot
   target a null member anyway).
+
+## ADR-0044 — The platform console answers at admin.ROOT_DOMAIN
+
+Accepted 2026-12-23 (owner request: "which subdomain is this admin page in?
+ideally it should be admin.rentalo.addiskart.com, and then logging in with
+credentials").
+
+**Why a dedicated door.** The console had no address of its own: `/platform`
+rode on the main site next to the marketing page, and nothing distinguished
+an operator's URL from a customer's. `admin.ROOT_DOMAIN` gives the operators
+a door that is obviously theirs — and because it derives from `ROOT_DOMAIN`
+the way every workspace address does, the planned move to rentalo.et moves
+the console to admin.rentalo.et with zero code changes.
+
+**What changed.**
+
+- `lib/host.ts` classifies `admin.ROOT_DOMAIN` as the new `platform` host
+  kind — the label was already in `RESERVED_ORG_SLUGS`, so no organization
+  can ever hold it — and `platformHostPath` owns the admin host's
+  single-minded path policy: `/` rewrites to the console (deep links like
+  `?tab=translations` survive), the console itself, the credential doors
+  (login, password reset, email verification), the same-origin API proxy and
+  the offline fallback pass through, and every other path redirects to the
+  console — no marketing, no signup, no tenant portal ever renders there.
+- The middleware never sets `x-org-slug` on the platform kind: the console is
+  cross-organization by definition and must never inherit an org scope from
+  its host.
+- Login is credentials, exactly as everywhere else: the admin host's
+  `/login` is the same page, minus the register and tenant-portal doors.
+  `loginRoute()` decides where a sign-in lands: a platform admin signing in
+  on the admin host enters the console even when they also hold an
+  organization membership (the session presents platform-only, so the shell
+  shows the Platform group alone), while the main site keeps handing members
+  off to their workspace host, unchanged. A stray non-admin signing in on
+  the admin host is handed to their workspace exactly as from the main site.
+- `/platform` on the main site keeps working — the admin host is the
+  console's front door, not its only entrance.
+
+**No infrastructure change.** The wildcard A record and the
+`rentalo-workspaces` certificate lineage (`*.rentalo.addiskart.com`, DNS-01)
+already cover admin.rentalo.addiskart.com, and the nginx workspace regex
+already proxies it to the web app; before this change it simply rendered the
+marketing page because `admin` is a reserved label. The change is entirely
+app-side.
+
+**Consequences.**
+
+- The console's non-admin exit is host-aware: on the admin host it bounces to
+  `/login` (the only other door there), never to `/dashboard`, which the
+  middleware would redirect straight back — a redirect loop.
+- `admin.localhost` is the local-development address (modern browsers
+  resolve `*.localhost` to 127.0.0.1).
+- `RESERVED_ORG_SLUGS` keeps `admin` reserved for this purpose; the other
+  reserved labels (`console`, `manage`, `platform`, …) stay parked on the
+  main site.

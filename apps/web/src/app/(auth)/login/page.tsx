@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-import { api, ApiError, PLATFORM_DISPLAY_ORG, loginDestination } from '@/lib/api';
+import { api, ApiError, PLATFORM_DISPLAY_ORG, loginRoute } from '@/lib/api';
 import { currentHost } from '@/lib/host';
 import { usePreferences } from '@/lib/preferences';
 
@@ -22,6 +22,10 @@ export default function LoginPage() {
   // verify page instead of a dead end (the machine code comes from the API).
   const [needsVerification, setNeedsVerification] = useState(false);
   const [pending, setPending] = useState(false);
+  // The platform console's own door (admin.ROOT_DOMAIN): no marketing, no
+  // tenant portal — just operator credentials. The doors below stay for the
+  // main site and workspace hosts, which are exactly where those flows live.
+  const platformHost = currentHost().kind === 'platform';
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -30,33 +34,35 @@ export default function LoginPage() {
     setNeedsVerification(false);
     try {
       const result = await api.login({ email, password });
-      // A platform-only operator (no membership — organization null) enters the
-      // SaaS console instead of the org app; the stored session keeps a display
-      // stand-in organization so the shell renders without special cases.
-      const platformOnly = result.organization === null;
+      // Where this sign-in goes depends on where it happened (loginRoute):
+      // the admin host is the console's door, so a platform admin signing in
+      // there enters the console even when they also hold an organization
+      // membership — while the main site keeps handing members off to their
+      // workspace host, exactly as before.
+      const route = loginRoute(currentHost().kind, {
+        platformOnly: result.organization === null,
+        isPlatformAdmin: result.user.isPlatformAdmin === true,
+        hasWorkspaceUrl: Boolean(
+          (result.organization as { workspaceUrl?: string } | null)?.workspaceUrl,
+        ),
+      });
       signIn({
         // Identity only: the tokens stayed on the server, inside HttpOnly
         // cookies this code cannot read (ADR-0026).
         user: result.user,
         organization: result.organization ?? PLATFORM_DISPLAY_ORG,
         role: result.role ?? result.memberships[0]?.role ?? '',
-        platformOnly,
+        // The console presents platform-only so the shell renders the Platform
+        // group alone — on the admin host even for an operator who also holds
+        // a membership (their workspace keeps its own door, one bookmark away).
+        platformOnly: route === 'platform',
       });
-      if (platformOnly) {
-        router.replace(loginDestination(platformOnly));
-        return;
-      }
-      // Subdomain model: the session cookie that was just set belongs to this
-      // host only, and an organization's console lives on its own workspace
-      // host — so a sign-in on the main site immediately hands the session to
-      // `slug.ROOT_DOMAIN` (one-time ticket, redeemed into a cookie there). On
-      // a workspace host the login is already pinned to it: straight in.
-      if (currentHost().kind === 'workspace') {
-        router.replace('/dashboard');
-        return;
-      }
-      const workspaceUrl = (result.organization as { workspaceUrl?: string } | null)?.workspaceUrl;
-      if (workspaceUrl) {
+      if (route === 'handoff') {
+        // Subdomain model: the session cookie that was just set belongs to this
+        // host only, and an organization's console lives on its own workspace
+        // host — so the session is handed over with a one-time ticket, redeemed
+        // into a cookie there.
+        const workspaceUrl = (result.organization as { workspaceUrl?: string }).workspaceUrl;
         try {
           const { ticket } = await api.createWorkspaceHandoff();
           window.location.assign(
@@ -68,7 +74,7 @@ export default function LoginPage() {
           // here and go to the console on this host.
         }
       }
-      router.replace(loginDestination(platformOnly));
+      router.replace(route === 'platform' ? '/platform' : '/dashboard');
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === 'EMAIL_NOT_VERIFIED') {
         setNeedsVerification(true);
@@ -155,8 +161,11 @@ export default function LoginPage() {
             photo. Transparency stays as designed (bg-white/10); what changes
             is everything around the letters — the panel frosts the photo
             behind it (backdrop blur), the border steps up a notch, the label
-            goes semibold with a one-pixel text shadow. */}
-        <div className="mt-4 flex flex-col gap-2 sm:mt-6">
+            goes semibold with a one-pixel text shadow. Neither belongs on the
+            admin host (admin.ROOT_DOMAIN), whose only business is operator
+            credentials into the console. */}
+        {platformHost ? null : (
+          <div className="mt-4 flex flex-col gap-2 sm:mt-6">
           <Button
             asChild
             variant="outline"
@@ -168,7 +177,8 @@ export default function LoginPage() {
           <Button asChild variant="gold" size="lg" className="w-full">
             <Link href="/portal/login">{t('auth.tenant_portal')}</Link>
           </Button>
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );
